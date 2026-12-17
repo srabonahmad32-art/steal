@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Steal an Egg — Roblox-style 3D</title>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #7ec8ff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: #fff; user-select: none; touch-action: none;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+  .topbar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    background: rgba(10, 18, 28, .78);
+    border: 2px solid rgba(255,255,255,.22);
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-weight: 800; font-size: 14px;
+    display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: 0 4px 0 rgba(0,0,0,.35);
+    white-space: nowrap;
+  }
+  .chip .lab { opacity: .6; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+  .chip.gold { color: #ffd45e; border-color: rgba(255,212,94,.6); }
+  .chip.cyan { color: #8ee7ff; border-color: rgba(142,231,255,.5); }
+  .chip.red { color: #ff9b9b; }
+  #lives { letter-spacing: 2px; }
+  #dashChip.ready { box-shadow: 0 0 14px rgba(142,231,255,.5), 0 4px 0 rgba(0,0,0,.35); }
+
+  #carryBanner {
+    position: absolute; top: 62px; left: 50%; transform: translateX(-50%) translateY(-10px) scale(.92);
+    background: linear-gradient(180deg, #ffe786, #ffb92e);
+    color: #4a2c00; border: 2px solid #a56b05; border-radius: 12px;
+    padding: 7px 18px; font-weight: 900; font-size: 15px;
+    box-shadow: 0 5px 0 #7a4e00;
+    opacity: 0; transition: all .18s cubic-bezier(.3,1.5,.5,1);
+    white-space: nowrap;
+  }
+  #carryBanner.on { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  #carryBanner.panic { background: linear-gradient(180deg, #ffb0b0, #ff6e6e); color: #540d0d; border-color: #a52a2a; animation: wob .3s infinite; }
+  @keyframes wob { 50% { transform: translateX(-50%) rotate(1deg); } }
+
+  #adminTag {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(180deg, #ffe786, #ffb92e);
+    color: #3d2600; border-radius: 10px; padding: 6px 16px;
+    font-weight: 900; font-size: 13px; box-shadow: 0 4px 0 #8a5a00;
+    display: none; white-space: nowrap;
+  }
+  #adminTag.on { display: block; animation: gp 1.5s infinite; }
+  @keyframes gp { 50% { box-shadow: 0 4px 0 #8a5a00, 0 0 20px rgba(255,212,94,.9); } }
+
+  #toast {
+    position: absolute; left: 50%; top: 30%; transform: translate(-50%,-50%) scale(.6);
+    font-weight: 900; font-size: clamp(22px, 5vmin, 52px);
+    color: #fff; text-shadow: 0 5px 0 #0b2a1d, 0 0 26px rgba(0,0,0,.6);
+    opacity: 0; transition: opacity .15s, transform .25s cubic-bezier(.2,1.8,.4,1);
+    pointer-events: none; text-align: center; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #toast.good { color: #ffe08a; }
+  #toast.bad { color: #ff8f8f; }
+  #toast.special { color: #9fe8ff; }
+
+  #lockHint {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 18, 28, .82); border: 2px solid rgba(142,231,255,.45);
+    color: #bfeeff; border-radius: 999px; padding: 6px 16px;
+    font-weight: 800; font-size: 12px; letter-spacing: .02em;
+    opacity: 0; transition: opacity .25s; white-space: nowrap;
+  }
+  #lockHint.on { opacity: 1; }
+
+  #adminBar {
+    position: absolute; left: 12px; top: 56px; display: flex; gap: 6px; pointer-events: auto;
+  }
+  #adminInput {
+    width: 190px; background: rgba(10,18,28,.82);
+    border: 2px solid rgba(255,212,94,.5); border-radius: 10px;
+    color: #fff; font: 700 13px "Trebuchet MS", sans-serif; padding: 7px 10px; outline: none;
+  }
+  #adminInput:focus { border-color: #ffd45e; box-shadow: 0 0 12px rgba(255,212,94,.45); }
+  #adminInput::placeholder { color: rgba(255,255,255,.4); }
+  #adminGo {
+    cursor: pointer; border: 0; border-radius: 10px; padding: 7px 12px;
+    font: 800 13px "Trebuchet MS", sans-serif;
+    background: linear-gradient(180deg, #ffe786, #ffb92e); color: #3d2600;
+    box-shadow: 0 3px 0 #8a5a00;
+  }
+  #adminGo:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a5a00; }
+
+  /* Fuse machine panel */
+  #fusePanel {
+    position: absolute; right: 12px; top: 56px; width: 232px;
+    background: rgba(10, 18, 28, .84); border: 2px solid rgba(255,212,94,.45);
+    border-radius: 14px; padding: 12px 14px; pointer-events: auto;
+    box-shadow: 0 6px 0 rgba(0,0,0,.35); display: none;
+  }
+  #fusePanel.far { opacity: .92; }
+  #fusePanel.on { display: block; }
+  #fusePanel h3 {
+    margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; color: #ffd45e;
+    text-transform: uppercase; display: flex; justify-content: space-between; align-items: center;
+  }
+  #fusePanel h3 span { font-size: 10px; color: #8ee7ff; letter-spacing: .1em; }
+  #fusePanel .row { display: flex; gap: 8px; align-items: center; margin-top: 9px; }
+  #fusePanel .row label { font-size: 11px; opacity: .75; width: 46px; flex: none; }
+  #fusePanel select {
+    flex: 1; background: #12202e; color: #fff; border: 2px solid rgba(142,231,255,.35);
+    border-radius: 8px; padding: 6px 8px; font: 700 12px "Trebuchet MS", sans-serif; outline: none;
+  }
+  #fuseGo {
+    margin-top: 10px; width: 100%; cursor: pointer; border: 0; border-radius: 10px;
+    padding: 9px 10px; font: 900 13px "Trebuchet MS", sans-serif;
+    background: linear-gradient(180deg, #ffe786, #ffb92e); color: #3d2600;
+    box-shadow: 0 4px 0 #8a5a00;
+  }
+  #fuseGo:active { transform: translateY(2px); box-shadow: 0 2px 0 #8a5a00; }
+  #fuseGo:disabled { filter: grayscale(.6); opacity: .55; cursor: not-allowed; }
+  #fuseOut { margin-top: 9px; font-size: 12px; font-weight: 800; min-height: 16px; line-height: 1.35; color: #d9e9f5; }
+  #fuseOut b { color: #ffd45e; }
+  #fuseHint { font-size: 11px; opacity: .7; margin-top: 7px; line-height: 1.4; }
+  #fuseKeys { margin-top: 8px; display: flex; gap: 5px; flex-wrap: wrap; }
+  .fkey {
+    font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 999px;
+    background: rgba(255,255,255,.08); border: 1.5px solid rgba(255,255,255,.2); color: #cfe4f2;
+  }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 6%;
+    background: radial-gradient(ellipse at center, rgba(10,30,60,.35), rgba(4,12,28,.78));
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .overlay h1 {
+    margin: 0; font-size: clamp(36px, 8vmin, 92px); line-height: .95; letter-spacing: -.01em;
+    color: #ffd45e; text-shadow: 0 6px 0 #a36b00, 0 14px 30px rgba(0,0,0,.6); transform: rotate(-2deg);
+  }
+  .overlay h1 span { color: #fff; text-shadow: 0 6px 0 #1c7c54, 0 14px 30px rgba(0,0,0,.6); }
+  .overlay p.tag { margin: 2vmin 0 0; font-size: clamp(13px,2.2vmin,20px); opacity: .95; max-width: 36em; line-height: 1.5; }
+  .keys { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 2.6vmin; }
+  .key {
+    background: rgba(255,255,255,.09); border: 2px solid rgba(255,255,255,.22);
+    border-radius: 10px; padding: 8px 12px; font-size: clamp(11px,1.8vmin,16px);
+    font-weight: 700; line-height: 1.35; color: #e8f2ff;
+  }
+  .key b { color: #ffd45e; }
+  .btn {
+    margin-top: 3.4vmin; pointer-events: auto; cursor: pointer; border: 0; border-radius: 14px;
+    padding: 12px 38px; font-family: inherit; font-weight: 900; font-size: clamp(17px,3vmin,28px);
+    color: #3d2600; background: linear-gradient(180deg, #ffe786, #ffb92e);
+    box-shadow: 0 6px 0 #9a6500, 0 12px 24px rgba(0,0,0,.4);
+    transition: transform .07s, box-shadow .07s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #9a6500; }
+  .go-score { font-size: clamp(30px,6.4vmin,68px); font-weight: 900; color: #ffd45e; margin: 1vmin 0 0; text-shadow: 0 4px 0 #8a5a00; }
+  .go-line { font-size: clamp(13px,2.2vmin,20px); opacity: .92; margin: .5vmin 0 0; }
+  .go-line b { color: #fff; }
+  .badge {
+    display: inline-block; margin-top: 1.2vmin; background: #ffd45e; color: #4b2f00;
+    font-weight: 900; border-radius: 999px; padding: .25em .9em; font-size: clamp(12px,1.9vmin,18px);
+    transform: rotate(-2deg);
+  }
+  .hidden { display: none !important; }
+
+  /* Touch controls */
+  #touch { position: fixed; inset: 0; z-index: 15; pointer-events: none; display: none; }
+  body.touch #touch { display: block; }
+  .tbtn {
+    position: absolute; width: 66px; height: 66px; border-radius: 50%;
+    background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.4);
+    pointer-events: auto; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 900; font-size: 11px; backdrop-filter: blur(2px);
+  }
+  .tbtn svg { width: 30px; height: 30px; fill: #fff; opacity: .95; }
+  .tbtn:active { background: rgba(255,212,94,.5); }
+  #tUp { left: calc(50% - 90px); bottom: 110px; }
+  #tDown { left: calc(50% - 90px); bottom: 30px; }
+  #tLeft { left: calc(50% - 160px); bottom: 70px; }
+  #tRight { left: calc(50% - 20px); bottom: 70px; }
+  #tDash { right: 22px; bottom: 60px; width: 78px; height: 78px; background: rgba(142,231,255,.28); border-color: rgba(142,231,255,.7); }
+  #tJump { right: 110px; bottom: 130px; width: 62px; height: 62px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="hud">
+  <div class="topbar">
+    <div class="chips">
+      <div class="chip"><span class="lab">Eggs</span><span id="eggs">0</span></div>
+      <div class="chip gold"><span class="lab">Score</span><span id="score">0</span></div>
+      <div class="chip"><span class="lab">Best</span><span id="best">0</span></div>
+    </div>
+    <div class="chips">
+      <div class="chip cyan" id="dashChip"><span class="lab">Dash</span><span id="dashTxt">SPACE</span></div>
+      <div class="chip red"><span class="lab">Lives</span><span id="lives">♥♥♥</span></div>
+    </div>
+  </div>
+  <div id="carryBanner">🥚 EGG IN CLAWS — RUN HOME!</div>
+  <div id="adminTag">⚡ ADMIN MODE — GOD FOX ⚡</div>
+  <div id="adminBar">
+    <input id="adminInput" type="text" placeholder="Admin code…" autocomplete="off" spellcheck="false">
+    <button id="adminGo" type="button">GO</button>
+  </div>
+
+  <div id="fusePanel">
+    <h3>⚡ Fuse Machine <span id="fuseLvl">LV 1</span></h3>
+    <div class="row"><label>Fuse A</label><select id="fuseA"></select></div>
+    <div class="row"><label>Fuse B</label><select id="fuseB"></select></div>
+    <button id="fuseGo" type="button">FUSE!</button>
+    <div id="fuseOut">Combine two egg fuses into a stronger egg.</div>
+    <div id="fuseHint">Eggs in your claws get stronger. Fuse them at the machine, then run home before the guards notice.</div>
+    <div id="fuseKeys">
+      <span class="fkey">Normal</span><span class="fkey">Good</span><span class="fkey">Great</span><span class="fkey">Perfect</span><span class="fkey">Golden</span><span class="fkey">Rainbow</span>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="lockHint">🖱️ MOUSE LOCKED — move mouse to look around · ESC to unlock</div>
+</div>
+
+<div id="touch">
+  <div class="tbtn" id="tUp"><svg viewBox="0 0 24 24"><path d="M12 5l8 10H4z"/></svg></div>
+  <div class="tbtn" id="tDown"><svg viewBox="0 0 24 24"><path d="M12 19L4 9h16z"/></svg></div>
+  <div class="tbtn" id="tLeft"><svg viewBox="0 0 24 24"><path d="M5 12l10-8v16z"/></svg></div>
+  <div class="tbtn" id="tRight"><svg viewBox="0 0 24 24"><path d="M19 12L9 20V4z"/></svg></div>
+  <div class="tbtn" id="tJump">JUMP</div>
+  <div class="tbtn" id="tDash">DASH</div>
+</div>
+
+<div class="overlay show" id="startScreen">
+  <h1>STEAL AN <span>EGG</span></h1>
+  <p class="tag">A Roblox-style 3D egg heist. Sneak into the blocky henhouse, grab eggs, and sprint back to your nest. Find the <b>Fuse Machine</b> to fuse eggs into stronger ones — rare eggs are worth way more. Enter the admin code for god mode, the super treadmill, and the unlimited pet pen.</p>
+  <div class="keys">
+    <div class="key"><b>WASD</b> / <b>Arrows</b><br>Move</div>
+    <div class="key"><b>Mouse</b><br>Look around (click to lock)</div>
+    <div class="key"><b>Space</b><br>Jump (double-jump)</div>
+    <div class="key"><b>Shift</b><br>Dash</div>
+    <div class="key"><b>Scroll</b><br>Zoom</div>
+  </div>
+  <button class="btn" id="startBtn">PLAY</button>
+</div>
+
+<div class="overlay" id="overScreen">
+  <h1 style="font-size:clamp(30px,7vmin,76px)">CAUGHT!</h1>
+  <div class="go-score" id="finalScore">0</div>
+  <p class="go-line">You swiped <b id="finalEggs">0</b> eggs this run</p>
+  <p class="go-line" id="finalBestLine"></p>
+  <div class="badge hidden" id="newBestBadge">NEW BEST!</div>
+  <button class="btn" id="retryBtn">PLAY AGAIN</button>
+</div>
+
+<div class="overlay" id="pauseScreen">
+  <h1 style="font-size:clamp(30px,7vmin,76px)">PAUSED</h1>
+  <p class="tag">Take a breather. The chickens are waiting.</p>
+  <button class="btn" id="resumeBtn" style="background:linear-gradient(180deg,#d8f5e6,#8fd9b6);box-shadow:0 6px 0 #2c7a55,0 12px 24px rgba(0,0,0,.4);color:#0d3b27">RESUME</button>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+
+// ============================================================
+// Constants & helpers
+// ============================================================
+const ADMIN_CODE = "PIKACHU USE THUNDERBOLT";
+const QP_PER_STEP = 1000000;
+
+const FIELD = { minX: -26, maxX: 26, minZ: -18, maxZ: 18 };
+const NEST = { x: -19, z: 0, r: 3.4 };
+const PEN = { minX: 6, maxX: 24, minZ: -10, maxZ: 10 };
+const DOOR = { z0: -2.4, z1: 2.4 };              // gap in the fence at x = PEN.minX
+const TREAD = { x: -6.2, z: 0, w: 3.2, l: 4.6 };
+const FUSE = { x: -6.2, z: 9.5, r: 3.2 };         // fuse machine pad
+
+const FOX_SPEED = 9.5;
+const FOX_CARRY_SPEED = 8.2;
+const DASH_SPEED = 26;
+const DASH_TIME = 0.17;
+const DASH_COOLDOWN = 1.1;
+const GRAVITY = -32;
+const JUMP_V = 10.5;
+const GUARD_BASE = 4.2;
+const GUARD_MAX = 6.6;
+const MAX_CARRY = 8;                              // raw egg slots on the fox
+const SPAWN_EGGS = 6;
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const d2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+
+const STATE = { START: "start", PLAY: "play", OVER: "over", PAUSE: "pause" };
+let state = STATE.START;
+
+// Egg fuse types (low -> high)
+const TYPES = [
+  { id: 0, name: "Normal",  color: 0xfff7e6, value: 10,  rarity: 0.55 },
+  { id: 1, name: "Good",    color: 0x7dffb0, value: 25,  rarity: 0.24 },
+  { id: 2, name: "Great",   color: 0x6cc4ff, value: 60,  rarity: 0.13 },
+  { id: 3, name: "Perfect", color: 0xc77dff, value: 150, rarity: 0.06 },
+  { id: 4, name: "Golden",  color: 0xffd24a, value: 350, rarity: 0.02 },
+];
+const RAINBOW = { id: 5, name: "Rainbow", value: 1000 };
+
+// DOM refs
+const ui = {
+  eggs: $("eggs"), score: $("score"), best: $("best"), lives: $("lives"),
+  dashChip: $("dashChip"), dashTxt: $("dashTxt"), carry: $("carryBanner"),
+  toast: $("toast"), adminTag: $("adminTag"), adminInput: $("adminInput"),
+  start: $("startScreen"), over: $("overScreen"), pause: $("pauseScreen"),
+  finalScore: $("finalScore"), finalEggs: $("finalEggs"), finalBestLine: $("finalBestLine"),
+  newBest: $("newBestBadge"),
+  fusePanel: $("fusePanel"), fuseA: $("fuseA"), fuseB: $("fuseB"), fuseGo: $("fuseGo"),
+  fuseOut: $("fuseOut"), fuseLvl: $("fuseLvl"),
+};
+
+let best = Number(localStorage.getItem("steal-egg-best") || 0);
+let admin = false, eggsBanked = 0, qp = 0, stepDist = 0;
+let muted = false;
+
+// ============================================================
+// Audio (tiny synth)
+// ============================================================
+let actx = null;
+function ensureAudio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (actx && actx.state === "suspended") actx.resume();
+}
+function tone(freq, dur, type = "sine", vol = 0.1, slideTo = null, delay = 0) {
+  if (!actx || muted) return;
+  const t0 = actx.currentTime + delay;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function noiseBurst(dur = 0.12, vol = 0.12, freq = 800) {
+  if (!actx || muted) return;
+  const n = Math.floor(actx.sampleRate * dur);
+  const buf = actx.createBuffer(1, n, actx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const f = actx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq;
+  const g = actx.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(actx.destination);
+  src.start();
+}
+const SFX = {
+  snatch() { tone(520, .09, "triangle", .13, 880); tone(880, .12, "triangle", .11, 1320, .07); noiseBurst(.06, .07, 1800); },
+  deliver() { tone(523, .12, "triangle", .12); tone(659, .12, "triangle", .12, null, .1); tone(784, .14, "triangle", .12, null, .2); tone(1047, .3, "triangle", .13, null, .3); },
+  dash() { noiseBurst(.15, .1, 400); tone(300, .15, "sawtooth", .05, 700); },
+  hurt() { tone(210, .3, "sawtooth", .12, 90); noiseBurst(.2, .16, 300); },
+  bump() { tone(140, .08, "sine", .09, 90); },
+  jump() { tone(300, .12, "triangle", .07, 520); },
+  guardAlert() { tone(440, .1, "square", .06, 620); tone(620, .1, "square", .06, 440, .09); },
+  gameover() { tone(392, .25, "sawtooth", .11, 196); tone(262, .3, "sawtooth", .11, 131, .22); tone(131, .5, "sawtooth", .11, 65, .5); },
+  click() { tone(660, .06, "triangle", .09); },
+  fuse() { tone(330, .1, "square", .07); tone(495, .1, "square", .07, null, .08); tone(660, .12, "square", .08, null, .16); tone(880, .22, "triangle", .12, null, .26); noiseBurst(.2, .1, 900); },
+  fuseFail() { tone(180, .22, "sawtooth", .1, 90); },
+};
+
+// ============================================================
+// Renderer / scene / camera / lights
+// ============================================================
+const app = $("app");
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fd0ff);
+scene.fog = new THREE.Fog(0x9fd8ff, 70, 130);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
+camera.position.set(0, 12, 24);
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const hemi = new THREE.HemisphereLight(0xf0fbff, 0x3f7a3a, 1.35);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff6e0, 2.6);
+sun.position.set(-16, 32, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -34; sun.shadow.camera.right = 34;
+sun.shadow.camera.top = 26; sun.shadow.camera.bottom = -26;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 90;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xffffff, 0.9);
+rim.position.set(18, 14, -16);
+scene.add(rim);
+
+// ============================================================
+// Roblox-style texture helpers
+// ============================================================
+function makeStudTexture(base = "#7a5236", stud = "#68452c", studHi = "#8f6446") {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+  // subtle grain
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? "255,255,255" : "0,0,0"},${Math.random() * 0.05})`;
+    g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  // studs: 4x4 grid
+  const step = 32;
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    const cx = x * step + step / 2, cy = y * step + step / 2;
+    g.fillStyle = "rgba(0,0,0,0.28)";
+    g.beginPath(); g.arc(cx + 1.5, cy + 2.5, 11, 0, Math.PI * 2); g.fill();
+    g.fillStyle = stud;
+    g.beginPath(); g.arc(cx, cy, 10, 0, Math.PI * 2); g.fill();
+    g.fillStyle = studHi;
+    g.beginPath(); g.arc(cx - 2.5, cy - 3, 5.5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(0,0,0,0.25)"; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(cx, cy, 10, 0, Math.PI * 2); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+const TEX = {
+  grass: makeStudTexture("#4c9b4f", "#3f8a43", "#5fb563"),
+  dirt:  makeStudTexture("#8a5d3b", "#744a2c", "#a06f47"),
+  wood:  makeStudTexture("#b07a3e", "#96652f", "#c08a4b"),
+  stone: makeStudTexture("#8d99a6", "#76828f", "#a3afbc"),
+  belt:  makeStudTexture("#2f3b46", "#24303a", "#3d4a56"),
+};
+
+// ============================================================
+// World building
+// ============================================================
+const world = new THREE.Group();
+scene.add(world);
+const colliders = [];   // {x, z, w, d, h, tag} axis-aligned boxes (center-based, for XZ collision)
+let tmBelt = null, tmStripe = null, tmGlow = null, tmLabel = null, fuseLabel = null;
+let fuseCage = null, fuseCore = null, fuseLight = null, fusePad = null, fuseLabelCanvas = null, fuseLabelTex = null;
+let fuseBeam = null;
+
+function addBox(w, h, d, x, y, z, tex, color = 0xffffff, opts = {}) {
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex || null, color, roughness: 0.92, metalness: opts.metal ?? 0.0,
+    emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.emissiveIntensity ?? 0,
+  });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = opts.shadow !== false;
+  m.receiveShadow = true;
+  (opts.parent || world).add(m);
+  if (opts.collide) {
+    colliders.push({ x, z, w, d, h: opts.collideH ?? h, tag: opts.tag || "wall" });
+  }
+  return m;
+}
+
+// --- Ground ---
+{
+  const gTex = TEX.grass.clone(); gTex.needsUpdate = true;
+  gTex.repeat.set(26, 18);
+  const groundMat = new THREE.MeshStandardMaterial({ map: gTex, roughness: 1 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(54, 38), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  world.add(ground);
+
+  // far ground (grass without studs, slightly darker) to fill horizon
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshStandardMaterial({ color: 0x3f8a43, roughness: 1 }));
+  far.rotation.x = -Math.PI / 2; far.position.y = -0.02;
+  world.add(far);
+
+  // stone path near the nest
+  const pTex = TEX.stone.clone(); pTex.needsUpdate = true; pTex.repeat.set(6, 2);
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), new THREE.MeshStandardMaterial({ map: pTex, roughness: 1 }));
+  path.rotation.x = -Math.PI / 2; path.position.set(-14, 0.012, 0);
+  path.receiveShadow = true;
+  world.add(path);
+
+  // dirt henhouse floor
+  const dTex = TEX.dirt.clone(); dTex.needsUpdate = true; dTex.repeat.set(8, 8);
+  const dirt = new THREE.Mesh(new THREE.PlaneGeometry(PEN.maxX - PEN.minX - 0.6, PEN.maxZ - PEN.minZ - 0.6), new THREE.MeshStandardMaterial({ map: dTex, roughness: 1 }));
+  dirt.rotation.x = -Math.PI / 2; dirt.position.set((PEN.minX + PEN.maxX) / 2, 0.014, (PEN.minZ + PEN.maxZ) / 2);
+  dirt.receiveShadow = true;
+  world.add(dirt);
+}
+
+// --- Boundary fence (invisible colliders + visible low hedge/rope) ---
+{
+  const wallH = 1.1, t = 0.5;
+  // visible wooden boundary beams
+  const bw = FIELD.maxX - FIELD.minX, bd = FIELD.maxZ - FIELD.minZ;
+  addBox(bw + t, wallH, t, 0, wallH / 2, FIELD.minZ, TEX.wood, 0xffffff);
+  addBox(bw + t, wallH, t, 0, wallH / 2, FIELD.maxZ, TEX.wood, 0xffffff);
+  addBox(t, wallH, bd, FIELD.minX, wallH / 2, 0, TEX.wood, 0xffffff);
+  addBox(t, wallH, bd, FIELD.maxX, wallH / 2, 0, TEX.wood, 0xffffff);
+  // colliders for the boundary
+  colliders.push({ x: 0, z: FIELD.minZ, w: bw, d: t, h: wallH, tag: "bound" });
+  colliders.push({ x: 0, z: FIELD.maxZ, w: bw, d: t, h: wallH, tag: "bound" });
+  colliders.push({ x: FIELD.minX, z: 0, w: t, d: bd, h: wallH, tag: "bound" });
+  colliders.push({ x: FIELD.maxX, z: 0, w: t, d: bd, h: wallH, tag: "bound" });
+}
+
+// --- Henhouse fence (with a door gap on the west side) ---
+{
+  const fh = 1.5, ft = 0.35;
+  const { minX, maxX, minZ, maxZ } = PEN;
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const fw = maxX - minX, fd = maxZ - minZ;
+
+  // north & south full walls
+  addBox(fw, fh, ft, cx, fh / 2, minZ, TEX.wood, 0xffffff);
+  addBox(fw, fh, ft, cx, fh / 2, maxZ, TEX.wood, 0xffffff);
+  colliders.push({ x: cx, z: minZ, w: fw, d: ft + 0.3, h: fh, tag: "fence" });
+  colliders.push({ x: cx, z: maxZ, w: fw, d: ft + 0.3, h: fh, tag: "fence" });
+
+  // east wall full
+  addBox(ft, fh, fd, maxX, fh / 2, cz, TEX.wood, 0xffffff);
+  colliders.push({ x: maxX, z: cz, w: ft + 0.3, d: fd, h: fh, tag: "fence" });
+
+  // west wall split by the door gap
+  const zA = (minZ + DOOR.z0) / 2, lenA = DOOR.z0 - minZ;
+  const zB = (maxZ + DOOR.z1) / 2, lenB = maxZ - DOOR.z1;
+  addBox(ft, fh, lenA, minX, fh / 2, zA, TEX.wood, 0xffffff);
+  addBox(ft, fh, lenB, minX, fh / 2, zB, TEX.wood, 0xffffff);
+  colliders.push({ x: minX, z: zA, w: ft + 0.3, d: lenA, h: fh, tag: "fence" });
+  colliders.push({ x: minX, z: zB, w: ft + 0.3, d: lenB, h: fh, tag: "fence" });
+
+  // door posts (taller, glowing caps)
+  for (const z of [DOOR.z0, DOOR.z1]) {
+    addBox(0.55, 2.3, 0.55, minX, 1.15, z, TEX.wood, 0xffffff);
+    addBox(0.62, 0.22, 0.62, minX, 2.4, z, null, 0xffd24a, { emissive: 0xffb300, emissiveIntensity: 0.8 });
+  }
+
+  // sign above the door
+  const signC = document.createElement("canvas"); signC.width = 512; signC.height = 128;
+  const sg = signC.getContext("2d");
+  sg.fillStyle = "#13202c"; sg.fillRect(0, 0, 512, 128);
+  sg.strokeStyle = "#ffd24a"; sg.lineWidth = 8; sg.strokeRect(6, 6, 500, 116);
+  sg.fillStyle = "#ffd24a"; sg.font = "900 58px 'Trebuchet MS', sans-serif";
+  sg.textAlign = "center"; sg.textBaseline = "middle";
+  sg.fillText("HENHOUSE", 256, 66);
+  const signTex = new THREE.CanvasTexture(signC); signTex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), new THREE.MeshBasicMaterial({ map: signTex, transparent: true }));
+  sign.position.set(minX - 0.25, 3.3, 0);
+  sign.rotation.y = -Math.PI / 2;
+  world.add(sign);
+  // sign posts
+  addBox(0.18, 3.4, 0.18, minX - 0.2, 1.7, -2.5, TEX.wood);
+  addBox(0.18, 3.4, 0.18, minX - 0.2, 1.7, 2.5, TEX.wood);
+}
+
+// --- Henhouse interior: nest boxes ---
+const nestBoxes = [];
+{
+  const spots = [
+    { x: 13.2, z: -6.2 }, { x: 13.2, z: 6.2 },
+    { x: 17.2, z: -6.2 }, { x: 17.2, z: 6.2 },
+    { x: 21.4, z: -6.5 }, { x: 21.4, z: 6.5 },
+  ];
+  for (const s of spots) {
+    const box = addBox(3.0, 1.0, 2.4, s.x, 0.5, s.z, TEX.wood, 0xe9c99a);
+    // hay
+    addBox(2.4, 0.18, 1.8, s.x, 1.08, s.z, null, 0xffd98a);
+    nestBoxes.push({ x: s.x, z: s.z, topY: 1.2 });
+    colliders.push({ x: s.x, z: s.z, w: 3.0, d: 2.4, h: 1.0, tag: "nestbox" });
+  }
+}
+
+// --- Nest (home) ---
+{
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xffb300, emissiveIntensity: 0.35, roughness: 0.6 });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.4, 40), ringMat);
+  ring.rotation.x = -Math.PI / 2; ring.position.set(NEST.x, 0.03, NEST.z);
+  ring.name = "nestRing";
+  world.add(ring);
+  // wooden platform
+  const plat = addBox(5.4, 0.35, 5.4, NEST.x, 0.175, NEST.z, TEX.wood, 0xd9b27a, { shadow: false });
+  // twig ring
+  const twigMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 1 });
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 1.3), twigMat);
+    t.position.set(NEST.x + Math.cos(a) * 1.9, 0.45, NEST.z + Math.sin(a) * 1.9);
+    t.rotation.y = -a + (i % 2 ? 0.35 : -0.35);
+    t.castShadow = true; t.receiveShadow = true;
+    world.add(t);
+  }
+  // HOME sign
+  const c = document.createElement("canvas"); c.width = 512; c.height = 160;
+  const g = c.getContext("2d");
+  g.fillStyle = "#13202c"; g.fillRect(0, 0, 512, 160);
+  g.strokeStyle = "#ffd24a"; g.lineWidth = 10; g.strokeRect(7, 7, 498, 146);
+  g.fillStyle = "#ffd24a"; g.font = "900 100px 'Trebuchet MS', sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("HOME", 256, 86);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.45), new THREE.MeshBasicMaterial({ map: tx, transparent: true }));
+  sign.position.set(NEST.x - 0.3, 4.4, NEST.z);
+  sign.rotation.y = Math.PI / 2;
+  world.add(sign);
+  addBox(0.2, 4.8, 0.2, NEST.x - 0.3, 2.4, -2.1, TEX.wood);
+  addBox(0.2, 4.8, 0.2, NEST.x - 0.3, 2.4, 2.1, TEX.wood);
+}
+
+// --- Super treadmill ---
+{
+  const { x, z, w, l } = TREAD;
+  addBox(w, 0.55, l, x, 0.275, z, TEX.belt, 0x394855, { metal: 0.25 });
+  // belt stripes texture
+  {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#2c3944"; g.fillRect(0, 0, 64, 128);
+    g.fillStyle = "#1f2a33";
+    for (let yy = 0; yy < 128; yy += 32) g.fillRect(0, yy, 64, 12);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 2); t.colorSpace = THREE.SRGBColorSpace;
+    tmBelt = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.7, l - 0.7), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
+    tmBelt.rotation.x = -Math.PI / 2; tmBelt.position.set(x, 0.56, z);
+    tmBelt.receiveShadow = true;
+    world.add(tmBelt);
+    tmStripe = t;
+  }
+  // cyan rollers / rails
+  for (const s of [-1, 1]) {
+    addBox(0.42, 0.75, l + 0.2, x + s * (w / 2 - 0.1), 0.38, z, null, 0x9fe8ff, { metal: 0.4, emissive: 0x2bb8e6, emissiveIntensity: 0.5 });
+  }
+  // console at the far end (east side, facing the path)
+  addBox(0.5, 1.7, 1.1, x + w / 2 + 0.55, 0.85, z, TEX.stone, 0xcfd8e2, { metal: 0.3 });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff }));
+  screen.position.set(x + w / 2 + 0.81, 1.45, z);
+  screen.rotation.y = Math.PI / 2;
+  world.add(screen);
+  // glow
+  const glow = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.4, side: THREE.DoubleSide }));
+  glow.rotation.x = -Math.PI / 2; glow.position.set(x, 0.04, z);
+  tmGlow = glow;
+  world.add(glow);
+  // floating label
+  tmLabel = makeLabelSprite(["⚡ TREADMILL", "step = +1,000,000 QP"], "#9fe8ff");
+  tmLabel.position.set(x, 3.6, z);
+  world.add(tmLabel);
+}
+
+// --- Fuse machine ---
+{
+  const { x, z } = FUSE;
+  const base = new THREE.CylinderGeometry(2.5, 2.8, 0.8, 10);
+  const baseM = new THREE.Mesh(base, new THREE.MeshStandardMaterial({ map: TEX.stone, roughness: 0.85, metalness: 0.15 }));
+  baseM.position.set(x, 0.4, z); baseM.castShadow = true; baseM.receiveShadow = true;
+  world.add(baseM);
+  colliders.push({ x, z, w: 4.6, d: 4.6, h: 0.8, tag: "fuse" });
+
+  fusePad = new THREE.Mesh(new THREE.RingGeometry(2.9, 3.5, 40), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+  fusePad.rotation.x = -Math.PI / 2; fusePad.position.set(x, 0.04, z);
+  world.add(fusePad);
+
+  // pillar
+  addBox(1.5, 3.6, 1.5, x, 2.6, z, TEX.stone, 0xdfe8f2, { metal: 0.25 });
+  // glowing bars
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, emissive: 0x3fc8ff, emissiveIntensity: 1.2, transparent: true, opacity: 0.55 });
+  fuseCore = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.0, 1.0), glassMat);
+  fuseCore.position.set(x, 6.3, z);
+  world.add(fuseCore);
+  // two arms + cage
+  for (const s of [-1, 1]) {
+    addBox(0.26, 0.26, 2.4, x + s * 1.35, 7.5, z, null, 0xffd24a, { emissive: 0xff9d00, emissiveIntensity: 0.5 });
+    addBox(0.26, 2.6, 0.26, x + s * 1.35, 5.8, z, TEX.stone, 0xd8e2ec, { metal: 0.3 });
+  }
+  // top cap
+  addBox(3.2, 0.3, 0.8, x, 7.75, z, TEX.stone, 0xd8e2ec, { metal: 0.3 });
+  // pad glows
+  fuseLight = new THREE.PointLight(0xffc94a, 2.2, 16, 1.6);
+  fuseLight.position.set(x, 5.4, z);
+  world.add(fuseLight);
+  // vertical beam
+  fuseBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.55, 5, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  fuseBeam.position.set(x, 8.2, z);
+  world.add(fuseBeam);
+
+  // pad label
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#13202c"; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = "#ffd24a"; g.lineWidth = 8; g.strokeRect(6, 6, 500, 116);
+  g.fillStyle = "#ffd24a"; g.font = "900 52px 'Trebuchet MS', sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("⚡ FUSE MACHINE", 256, 66);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: tx, transparent: true }));
+  sign.position.set(x, 5.2, z + 3.4);
+  world.add(sign);
+
+  fuseLabel = makeLabelSprite(["⚡ FUSE MACHINE", "fuse 2 eggs → 1 stronger egg"], "#ffd24a");
+  fuseLabel.position.set(x, 9.0, z);
+  world.add(fuseLabel);
+}
+
+// --- Decorative props (non-colliding or colliding) ---
+{
+  // Barn (behind the henhouse)
+  const bx = 29, bz = 0;
+  addBox(7, 5, 9, bx, 2.5, bz, TEX.wood, 0xc98d55);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 5.4, 5.4, 4), new THREE.MeshStandardMaterial({ color: 0xb23a3a, roughness: 0.8 }));
+  roof.rotation.y = Math.PI / 4;
+  roof.position.set(bx, 6.9, bz);
+  roof.castShadow = true;
+  world.add(roof);
+  addBox(0.4, 3.0, 2.4, bx - 3.5, 1.5, bz, null, 0x5a3a1e); // door
+
+  // Hay bales
+  for (const [hx, hz] of [[23, -13.5], [25, -13.5], [24, -13.5]]) {
+    addBox(1.9, 1.1, 1.2, hx, 0.55, hz, TEX.wood, 0xf2cf7a);
+  }
+
+  // Trees
+  const trunkMat = new THREE.MeshStandardMaterial({ map: TEX.wood, color: 0x9a6b3c, roughness: 1 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f9a4a, roughness: 1 });
+  const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x4fb35a, roughness: 1 });
+  function tree(tx, tz, s = 1) {
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.5 * s, 3 * s, 8), trunkMat);
+    tr.position.set(tx, 1.5 * s, tz); tr.castShadow = true; world.add(tr);
+    const blobs = [[0, 3.4, 0, 1.6], [0.9, 2.9, 0.4, 1.15], [-0.8, 3.0, -0.5, 1.1], [0.2, 4.3, -0.3, 1.0]];
+    for (const [ox, oy, oz, r] of blobs) {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 0), Math.random() > 0.5 ? leafMat : leafMat2);
+      b.position.set(tx + ox * s, oy * s, tz + oz * s);
+      b.castShadow = true; world.add(b);
+    }
+    colliders.push({ x: tx, z: tz, w: 1.1 * s, d: 1.1 * s, h: 5, tag: "tree" });
+  }
+  tree(-23, -12, 1.15); tree(-25, 11, 1.0); tree(-13, -15, 1.0); tree(-13, 15, 1.1);
+  tree(2, -15.5, 1.0); tree(2, 15.5, 1.0); tree(10, -14.5, 0.95); tree(20, 14.5, 1.0);
+
+  // Rocks
+  const rockMat = new THREE.MeshStandardMaterial({ map: TEX.stone, roughness: 1 });
+  for (const [rx, rz, rs] of [[-1, -9, 0.9], [1.6, 7.5, 0.7], [-12, -7, 0.8], [3, 11.5, 0.6]]) {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
+    r.position.set(rx, rs * 0.55, rz); r.rotation.set(Math.random(), Math.random(), Math.random());
+    r.castShadow = true; r.receiveShadow = true; world.add(r);
+    colliders.push({ x: rx, z: rz, w: rs * 1.6, d: rs * 1.6, h: rs, tag: "rock" });
+  }
+
+  // Flowers (non-colliding, just cute)
+  const flowerCols = [0xff6b7a, 0xffd24a, 0xffffff, 0xc77dff, 0x6cc4ff];
+  for (let i = 0; i < 46; i++) {
+    const fx = rand(FIELD.minX + 1.5, FIELD.maxX - 1.5), fz = rand(FIELD.minZ + 1.5, FIELD.maxZ - 1.5);
+    if (fx > PEN.minX - 0.5 && fx < PEN.maxX + 0.5 && fz > PEN.minZ - 0.5 && fz < PEN.maxZ + 0.5) continue;
+    if (Math.hypot(fx - TREAD.x, fz - TREAD.z) < 3.5 || Math.hypot(fx - FUSE.x, fz - FUSE.z) < 4) continue;
+    if (Math.hypot(fx - NEST.x, fz - NEST.z) < 4) continue;
+    const petal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), new THREE.MeshStandardMaterial({ color: flowerCols[i % flowerCols.length], roughness: 0.7 }));
+    petal.position.set(fx, 0.32, fz); petal.rotation.y = Math.random() * 3;
+    world.add(petal);
+    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.06), new THREE.MeshStandardMaterial({ color: 0x2f7a38 }));
+    stem.position.set(fx, 0.15, fz); world.add(stem);
+  }
+
+  // Clouds
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  for (const [cx, cy, cz, s] of [[-18, 22, -30, 4.5], [8, 26, -36, 5.5], [26, 21, -28, 3.6], [-6, 28, -40, 4]]) {
+    const g = new THREE.Group();
+    for (const [ox, oy, oz, r] of [[0, 0, 0, 1.6], [1.4, -0.2, 0.2, 1.2], [-1.4, -0.3, -0.2, 1.1], [0.3, 0.8, 0, 1.0]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(r * 2 * s * 0.6, r * s * 0.7, r * 2 * s * 0.5), cloudMat);
+      b.position.set(ox * s, oy * s, oz * s);
+      g.add(b);
+    }
+    g.position.set(cx, cy, cz);
+    world.add(g);
+  }
+}
+
+function makeLabelSprite(lines, color = "#ffd24a") {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 192;
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(12,24,36,0.88)";
+  const r = 26; g.beginPath(); g.roundRect(6, 6, 500, 180, r); g.fill();
+  g.strokeStyle = color; g.lineWidth = 6; g.beginPath(); g.roundRect(6, 6, 500, 180, r); g.stroke();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = color; g.font = "900 54px 'Trebuchet MS', sans-serif";
+  g.fillText(lines[0], 256, 68);
+  g.fillStyle = "#ffffff"; g.font = "800 30px 'Trebuchet MS', sans-serif";
+  g.fillText(lines[1], 256, 128);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(5.2, 1.95, 1);
+  return sp;
+}
+
+// ============================================================
+// Characters
+// ============================================================
+function mat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...opts });
+}
+
+// ---- Fox (Roblox-style blocky avatar) ----
+function buildFox() {
+  const g = new THREE.Group();
+  const orange = mat(0xf2841d), dark = mat(0xd96a15), cream = mat(0xfff3dc), black = mat(0x1d1a18), white = mat(0xffffff);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.62), orange);
+  torso.position.y = 1.25; torso.castShadow = true; g.add(torso);
+  const belly = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.05), cream);
+  belly.position.set(0, 1.2, 0.33); g.add(belly);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 0.82), orange);
+  head.position.y = 2.28; head.castShadow = true; g.add(head);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.3), cream);
+  snout.position.set(0, 2.1, 0.52); g.add(snout);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.12), black);
+  nose.position.set(0, 2.2, 0.69); g.add(nose);
+
+  // ears
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.5, 0.28), dark);
+    ear.position.set(s * 0.32, 2.88, 0.0); ear.rotation.z = -s * 0.14; ear.castShadow = true; g.add(ear);
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.05), mat(0xffb3a0));
+    inner.position.set(s * 0.32, 2.86, 0.15); inner.rotation.z = -s * 0.14; g.add(inner);
+  }
+
+  // eyes
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.08), black);
+  eyeL.position.set(-0.24, 2.38, 0.42); g.add(eyeL);
+  const eyeR = eyeL.clone(); eyeR.position.x = 0.24; g.add(eyeR);
+  const sparkL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04), white);
+  sparkL.position.set(-0.2, 2.44, 0.47); g.add(sparkL);
+  const sparkR = sparkL.clone(); sparkR.position.x = 0.28; g.add(sparkR);
+  // eyebrow when carrying (bandit mask)
+  const mask = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.26, 0.06), mat(0x161616));
+  mask.position.set(0, 2.38, 0.445); mask.visible = false; g.add(mask);
+  const maskEyes = [];
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.03), white);
+    e.position.set(s * 0.24, 2.39, 0.485); e.visible = false; g.add(e); maskEyes.push(e);
+  }
+
+  // arms
+  const armL = new THREE.Group();
+  const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.92, 0.32), orange);
+  armLMesh.position.y = -0.4; armLMesh.castShadow = true; armL.add(armLMesh);
+  armL.position.set(-0.66, 1.68, 0); g.add(armL);
+  const armR = armL.clone(); armR.position.x = 0.66; g.add(armR);
+
+  // legs
+  const legL = new THREE.Group();
+  const legLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.86, 0.38), dark);
+  legLMesh.position.y = -0.4; legLMesh.castShadow = true; legL.add(legLMesh);
+  legL.position.set(-0.26, 0.82, 0); g.add(legL);
+  const legR = legL.clone(); legR.position.x = 0.26; g.add(legR);
+
+  // tail (3 blocks, attached to torso)
+  const tail = new THREE.Group();
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.5), orange); t1.position.set(0, 0, -0.25); tail.add(t1);
+  const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), dark); t2.position.set(0, 0.16, -0.65); t2.rotation.x = -0.35; tail.add(t2);
+  const t3 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.34), cream); t3.position.set(0, 0.42, -0.95); t3.rotation.x = -0.6; tail.add(t3);
+  tail.position.set(0, 1.15, -0.34);
+  tail.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.add(tail);
+
+  // carried egg stack anchor (children added dynamically)
+  const carryAnchor = new THREE.Group();
+  carryAnchor.position.set(0, 0.35, 0.1);
+  g.add(carryAnchor);
+
+  g.userData = { armL, armR, legL, legR, tail, head, mask, maskEyes, carryAnchor, torso, belly };
+  return g;
+}
+
+// ---- Guard: Roblox-style "Steel Guard" avatar ----
+// Blocky R6-ish humanoid: visor helmet, security uniform, baton. Not a chicken.
+function buildGuard() {
+  const g = new THREE.Group();
+  const navy = mat(0x2c3e66), darkNavy = mat(0x1e2b49), skin = mat(0xe0b48a), visorMat = mat(0x101418, { roughness: 0.25, metalness: 0.5 });
+  const glowMat = mat(0x59d7ff, { emissive: 0x2fb6ff, emissiveIntensity: 1.1, roughness: 0.4 });
+  const gold = mat(0xffc93c, { metalness: 0.5, roughness: 0.4 });
+  const bootMat = mat(0x171a21);
+
+  // torso (blocky shirt)
+  const torso = new THREE.Group();
+  const shirt = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.08, 0.56), navy);
+  shirt.castShadow = true; torso.add(shirt);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.16, 0.6), darkNavy);
+  belt.position.y = -0.46; torso.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.05), gold);
+  buckle.position.set(0, -0.46, 0.32); torso.add(buckle);
+  // chest badge + trim
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.05), gold);
+  badge.position.set(-0.26, 0.16, 0.30); torso.add(badge);
+  const patche = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.05), mat(0xff5a5a));
+  patche.position.set(0.24, 0.2, 0.30); torso.add(patche);
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.6), darkNavy);
+  collar.position.y = 0.56; torso.add(collar);
+  torso.position.y = 1.55;
+  torso.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.add(torso);
+
+  // head (blocky Roblox head) + helmet visor
+  const head = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.8, 0.8), skin);
+  skull.castShadow = true; head.add(skull);
+  // helmet cap
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.28, 0.9), darkNavy);
+  cap.position.y = 0.36; head.add(cap);
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.36), darkNavy);
+  brim.position.set(0, 0.22, 0.44); head.add(brim);
+  // visor (glowing eye bar)
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.2, 0.06), visorMat);
+  visor.position.set(0, 0.08, 0.41); head.add(visor);
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.03), glowMat);
+  eyeL.position.set(-0.2, 0.08, 0.445); head.add(eyeL);
+  const eyeR = eyeL.clone(); eyeR.position.x = 0.2; head.add(eyeR);
+  // angry brows (show when chasing)
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.05), mat(0xff4a4a, { emissive: 0xff2222, emissiveIntensity: 0.8 }));
+  browL.position.set(-0.2, 0.22, 0.46); browL.rotation.z = -0.4; browL.visible = false; head.add(browL);
+  const browR = browL.clone(); browR.position.x = 0.2; browR.rotation.z = 0.4; head.add(browR);
+  // jaw guard
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.2), visorMat);
+  jaw.position.set(0, -0.26, 0.36); head.add(jaw);
+  head.position.y = 2.44;
+  g.add(head);
+
+  // arms (blocky sleeves + gloves)
+  const armL = new THREE.Group();
+  const sleeveL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.92, 0.36), navy);
+  sleeveL.position.y = -0.4; sleeveL.castShadow = true; armL.add(sleeveL);
+  const gloveL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.38), bootMat);
+  gloveL.position.y = -0.92; armL.add(gloveL);
+  armL.position.set(-0.68, 1.98, 0); g.add(armL);
+  const armR = armL.clone(); armR.position.x = 0.68; g.add(armR);
+
+  // baton in the right hand
+  const baton = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.9, 6), mat(0x2b2f36, { metalness: 0.6, roughness: 0.35 }));
+  baton.position.set(0, -1.2, 0.14); baton.rotation.x = 0.5; baton.castShadow = true;
+  armR.add(baton);
+  const batonTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), mat(0xffc93c, { metalness: 0.5 }));
+  batonTip.position.set(0, -1.62, 0.36); armR.add(batonTip);
+
+  // legs (blocky trousers + boots)
+  const legL = new THREE.Group();
+  const pantL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.82, 0.44), darkNavy);
+  pantL.position.y = -0.38; pantL.castShadow = true; legL.add(pantL);
+  const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.5), bootMat);
+  bootL.position.set(0, -0.88, 0.04); legL.add(bootL);
+  legL.position.set(-0.26, 1.02, 0); g.add(legL);
+  const legR = legL.clone(); legR.position.x = 0.26; g.add(legR);
+
+  // radio / shoulder piece
+  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.14), bootMat);
+  radio.position.set(-0.68, 2.12, 0.18); g.add(radio);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 5), bootMat);
+  antenna.position.set(-0.7, 2.4, 0.18); g.add(antenna);
+
+  // alert mark sprite
+  const alertC = document.createElement("canvas"); alertC.width = 128; alertC.height = 128;
+  const ag = alertC.getContext("2d");
+  ag.fillStyle = "#ff3b3b"; ag.beginPath(); ag.roundRect(18, 10, 92, 100, 22); ag.fill();
+  ag.fillStyle = "#fff"; ag.font = "900 78px 'Trebuchet MS', sans-serif"; ag.textAlign = "center"; ag.textBaseline = "middle";
+  ag.fillText("!", 64, 64);
+  const alertTex = new THREE.CanvasTexture(alertC); alertTex.colorSpace = THREE.SRGBColorSpace;
+  const alert = new THREE.Sprite(new THREE.SpriteMaterial({ map: alertTex, transparent: true, depthWrite: false }));
+  alert.scale.set(0.9, 0.9, 1); alert.position.set(0, 3.6, 0); alert.visible = false;
+  g.add(alert);
+
+  // question mark sprite
+  const qC = document.createElement("canvas"); qC.width = 128; qC.height = 128;
+  const qg = qC.getContext("2d");
+  qg.fillStyle = "#ffb703"; qg.beginPath(); qg.roundRect(18, 10, 92, 100, 22); qg.fill();
+  qg.fillStyle = "#3d2600"; qg.font = "900 78px 'Trebuchet MS', sans-serif"; qg.textAlign = "center"; qg.textBaseline = "middle";
+  qg.fillText("?", 64, 64);
+  const qTex = new THREE.CanvasTexture(qC); qTex.colorSpace = THREE.SRGBColorSpace;
+  const qMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: qTex, transparent: true, depthWrite: false }));
+  qMark.scale.set(0.85, 0.85, 1); qMark.position.set(0, 3.55, 0); qMark.visible = false;
+  g.add(qMark);
+
+  // vision cone
+  const coneGeo = new THREE.CircleGeometry(1, 22, -0.55, 1.1);
+  coneGeo.rotateX(-Math.PI / 2);
+  const cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  cone.position.y = 0.06;
+  cone.visible = false;
+  g.add(cone);
+
+  g.userData = { browL, browR, alert, qMark, cone, head, torso, armL, armR, legL, legR, visor };
+  return g;
+}
+
+// ---- Egg mesh ----
+function eggGeometry(r = 0.34) {
+  const pts = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const a = Math.PI * (1 - t);              // top to bottom
+    const shrink = 1 - 0.22 * Math.sin(a);    // narrower bottom
+    pts.push(new THREE.Vector2(Math.sin(a) * r * shrink, Math.cos(a) * r * 1.28));
+  }
+  return new THREE.LatheGeometry(pts, 14);
+}
+const EGG_GEO = eggGeometry();
+
+function makeEggMesh(typeId) {
+  const t = TYPES[typeId];
+  let material;
+  if (t.id === 4) {
+    material = new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xffa000, emissiveIntensity: 0.55, metalness: 0.6, roughness: 0.25 });
+  } else {
+    material = new THREE.MeshStandardMaterial({ color: t.color, emissive: t.color, emissiveIntensity: t.id === 0 ? 0.0 : 0.3, roughness: 0.5, metalness: t.id === 3 ? 0.4 : 0.0 });
+  }
+  const m = new THREE.Mesh(EGG_GEO, material);
+  m.scale.setScalar(0.92 + t.id * 0.05);
+  m.castShadow = true;
+  m.userData = { type: t.id, baseScale: m.scale.x };
+  return m;
+}
+
+function makeSparkle(color = 0xffe9a8) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.setScalar(0.55);
+  return s;
+}
+
+// ============================================================
+// Game state
+// ============================================================
+const foxObj = buildFox();
+scene.add(foxObj);
+const fox = {
+  x: NEST.x + 3.4, z: 0, y: 0, vx: 0, vz: 0, vy: 0, r: 0.55,
+  onGround: true, face: Math.PI / 2, walk: 0, walking: false, carry: [],
+  jumps: 0, coyote: 0, jumpBuffer: 0,
+};
+let guards = [];
+let eggs = [];             // { x, z, y, type, mesh, state, ... }
+let particles = [], floats = [];
+let shakeT = 0, shakeMag = 0;
+let invuln = 0, dashCd = 0, dashT = 0, dashDir = { x: 1, z: 0 };
+let score = 0, lives = 3, combo = 1, comboTimer = 0, harvested = 0, runTime = 0;
+let dangerPulse = 0, flashT = 0;
+let nearFuse = false, nearTread = false;
+let fuseBusy = 0;
+let fuseLevel = 0;         // successful fuses this run
+let worldTime = 0;
+
+// ---- particles & floats ----
+const partGroup = new THREE.Group(); scene.add(partGroup);
+function burst(x, y, z, n, color, speed = 4, life = 0.55, size = 0.18) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshBasicMaterial({ color }));
+    m.position.set(x, y, z);
+    const a = Math.random() * Math.PI * 2, up = Math.random() * speed * 0.9;
+    partGroup.add(m);
+    particles.push({ mesh: m, vx: Math.cos(a) * speed * (0.4 + Math.random() * 0.8), vy: up + 1.5, vz: Math.sin(a) * speed * (0.4 + Math.random() * 0.8), life, max: life, spin: rand(-8, 8), grav: -14 });
+  }
+}
+function floatText(text, x, y, z, color = "#ffe08a", size = 1) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  const g = c.getContext("2d");
+  g.font = "900 64px 'Trebuchet MS', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.lineWidth = 12; g.strokeStyle = "rgba(0,0,0,0.65)"; g.strokeText(text, 256, 66);
+  g.fillStyle = color; g.fillText(text, 256, 66);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const w = 4.4 * size;
+  sp.scale.set(w, w / 4, 1);
+  sp.position.set(x, y, z);
+  scene.add(sp);
+  floats.push({ sprite: sp, life: 1.1, max: 1.1, vy: 1.6 });
+}
+function addShake(mag, t = 0.3) { shakeMag = Math.max(shakeMag, mag); shakeT = Math.max(shakeT, t); }
+
+let toastTimer = 0;
+function toast(text, cls = "") {
+  ui.toast.textContent = text;
+  ui.toast.className = "show " + cls;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { ui.toast.className = cls; }, 1100);
+}
+
+// ============================================================
+// Collision helpers
+// ============================================================
+function collideXZ(c, r) {
+  let hit = false;
+  for (const b of colliders) {
+    const halfW = b.w / 2 + r, halfD = b.d / 2 + r;
+    const dx = c.x - b.x, dz = c.z - b.z;
+    if (Math.abs(dx) < halfW && Math.abs(dz) < halfD) {
+      const ox = halfW - Math.abs(dx), oz = halfD - Math.abs(dz);
+      if (ox < oz) c.x += (dx < 0 ? -1 : 1) * ox;
+      else c.z += (dz < 0 ? -1 : 1) * oz;
+      hit = true;
+    }
+  }
+  c.x = clamp(c.x, FIELD.minX + 0.6, FIELD.maxX - 0.6);
+  c.z = clamp(c.z, FIELD.minZ + 0.6, FIELD.maxZ - 0.6);
+  return hit;
+}
+function pointInPen(x, z) { return x > PEN.minX && x < PEN.maxX && z > PEN.minZ && z < PEN.maxZ; }
+function losClear(ax, az, bx, bz) {
+  // sample along segment against fence colliders (ignore boundary)
+  const steps = 24;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = lerp(ax, bx, t), z = lerp(az, bz, t);
+    for (const b of colliders) {
+      if (b.tag !== "fence") continue;
+      if (Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2) return false;
+    }
+  }
+  return true;
+}
+
+// ============================================================
+// Spawning / world reset
+// ============================================================
+function pickType() {
+  const r = Math.random();
+  let acc = 0;
+  for (const t of TYPES) { acc += t.rarity; if (r <= acc) return t.id; }
+  return 0;
+}
+function freeNestBox() {
+  const open = nestBoxes.filter(b => !eggs.some(e => e.state !== "carried" && Math.hypot(e.x - b.x, e.z - b.z) < 2.2));
+  if (!open.length) return null;
+  return open[(Math.random() * open.length) | 0];
+}
+function spawnEgg(typeId = -1, delay = 0.35) {
+  const b = freeNestBox();
+  if (!b) return null;
+  if (typeId < 0) typeId = pickType();
+  const mesh = makeEggMesh(typeId);
+  const e = {
+    x: b.x, z: b.z, y: b.topY, hx: b.x, hz: b.z, hy: b.topY,
+    type: typeId, mesh, state: "spawning", t: -delay, tween: 0,
+    bob: Math.random() * 6,
+  };
+  mesh.position.set(e.x, e.y, e.z);
+  mesh.visible = false;
+  scene.add(mesh);
+  // sparkle for rare
+  if (typeId >= 2) {
+    const sp = makeSparkle(typeId === 4 ? 0xffe9a8 : typeId === 3 ? 0xe0b3ff : 0xa8e0ff);
+    sp.position.set(0, 0.15, 0);
+    mesh.add(sp);
+    e.sparkle = sp;
+  }
+  eggs.push(e);
+  return e;
+}
+function removeEgg(e) {
+  const i = eggs.indexOf(e); if (i >= 0) eggs.splice(i, 1);
+  scene.remove(e.mesh);
+}
+
+function makeGuard(x, z) {
+  const mesh = buildGuard();
+  scene.add(mesh);
+  return {
+    mesh, x, z, vx: 0, vz: 0, y: 0, r: 0.55, face: 0, bob: Math.random() * 6,
+    mode: "patrol", tx: x, tz: z, wait: rand(0.2, 0.9), alert: 0, suspicion: 0,
+    lastSeen: { x, z }, speed: GUARD_BASE, stun: 0, check: 0, walk: 0,
+  };
+}
+
+function resetWorld() {
+  // remove old
+  for (const e of eggs) scene.remove(e.mesh);
+  eggs = [];
+  for (const g of guards) scene.remove(g.mesh);
+  guards = [];
+  for (const p of particles) partGroup.remove(p.mesh);
+  particles = [];
+  for (const f of floats) scene.remove(f.sprite);
+  floats = [];
+
+  fox.x = NEST.x + 3.6; fox.z = 0; fox.y = 0; fox.vx = fox.vz = fox.vy = 0;
+  fox.carry = []; fox.onGround = true; fox.face = Math.PI / 2; fox.jumps = 0;
+  foxObj.position.set(fox.x, 0, fox.z);
+  foxObj.rotation.y = fox.face;
+
+  for (let i = 0; i < SPAWN_EGGS; i++) spawnEgg(-1, 0);
+  guards.push(makeGuard(GUARD_LAYOUT[0].x, GUARD_LAYOUT[0].z));
+  guards.push(makeGuard(GUARD_LAYOUT[1].x, GUARD_LAYOUT[1].z));
+  guards.push(makeGuard(GUARD_LAYOUT[2].x, GUARD_LAYOUT[2].z));
+  guards[1].face = Math.PI;
+
+  score = 0; lives = 3; combo = 1; comboTimer = 0; harvested = 0; runTime = 0;
+  invuln = 0; dashCd = 0; dashT = 0; dangerPulse = 0; flashT = 0;
+  eggsBanked = 0; qp = 0; stepDist = 0; fuseLevel = 0; fuseBusy = 0;
+  hideFusePanel();
+  refreshGuardSpeed();
+  updateHud(true);
+}
+
+const GUARD_LAYOUT = [
+  { x: 11.5, z: -5.5 }, { x: 11.5, z: 5.5 },
+  { x: 15.5, z: 0 },
+  { x: 19.5, z: -5.5 }, { x: 19.5, z: 5.5 },
+  { x: 15.5, z: -7.5 }, { x: 15.5, z: 7.5 },
+];
+function refreshGuardSpeed() {
+  const lvl = Math.min(1, harvested / 16);
+  const speed = lerp(GUARD_BASE, GUARD_MAX, lvl);
+  for (const g of guards) g.speed = speed;
+  const want = Math.min(7, 3 + Math.floor(harvested / 3));
+  while (guards.length < want) {
+    const p = GUARD_LAYOUT[guards.length % layout.length];
+    const g = makeGuard(p.x, p.z);
+    g.speed = speed;
+    guards.push(g);
+    toast("NEW GUARD ON PATROL!", "bad");
+    SFX.guardAlert();
+  }
+}
+
+// ============================================================
+// Carried eggs display
+// ============================================================
+function refreshCarryVisual() {
+  const anchor = foxObj.userData.carryAnchor;
+  // clear
+  while (anchor.children.length) anchor.remove(anchor.children[0]);
+  const n = fox.carry.length;
+  for (let i = 0; i < n; i++) {
+    const typeId = fox.carry[i];
+    const m = new THREE.Mesh(EGG_GEO, makeEggMesh(typeId).material);
+    const col = i % 4, row = Math.floor(i / 4);
+    m.scale.setScalar(0.6);
+    m.position.set((col - 1.5) * 0.36, 0.0 + row * 0.52, (i % 2 ? 0.1 : -0.1));
+    m.castShadow = true;
+    anchor.add(m);
+  }
+  updateHud(true);
+}
+
+// ============================================================
+// Input: keyboard + mouse look + Roblox-style pointer lock
+// ============================================================
+const keys = Object.create(null);
+let touchState = { up: false, down: false, left: false, right: false };
+let jumpQueued = false, dashQueued = false;
+
+let pointerLocked = false;
+let lockSupported = true;
+const canvasEl = renderer.domElement;
+try {
+  if (!("requestPointerLock" in canvasEl)) lockSupported = false;
+} catch (e) { lockSupported = false; }
+
+// camera orbit state (around the fox)
+const cam = { yaw: 0, pitch: 0.16, dist: 13.5, locked: false };
+let lastMouseX = 0, lastMouseY = 0, mouseDragging = false;
+
+function clampPitch(v) { return clamp(v, -0.25, 0.9); }
+
+function tryPointerLock() {
+  if (!lockSupported) return;
+  try {
+    const p = canvasEl.requestPointerLock && canvasEl.requestPointerLock();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+document.addEventListener("pointerlockerror", () => {
+  lockSupported = false;
+});
+
+document.addEventListener("pointerlockchange", () => {
+  pointerLocked = document.pointerLockElement === canvasEl;
+  cam.locked = pointerLocked;
+  const el = $("lockHint");
+  if (el) el.classList.toggle("on", pointerLocked);
+});
+
+// Mouse movement: rotate camera when locked (or while dragging)
+window.addEventListener("mousemove", e => {
+  if (state !== STATE.PLAY) return;
+  if (pointerLocked) {
+    const dx = e.movementX || 0, dy = e.movementY || 0;
+    cam.yaw -= dx * 0.0042;
+    cam.pitch = clampPitch(cam.pitch + dy * 0.0026);
+  } else if (mouseDragging) {
+    const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+    cam.yaw -= dx * 0.006;
+    cam.pitch = clampPitch(cam.pitch + dy * 0.004);
+  }
+});
+
+// drag look when pointer isn't locked (fallback / before lock)
+canvasEl.addEventListener("mousedown", e => {
+  if (state !== STATE.PLAY) return;
+  if (e.button === 0 || e.button === 2) {
+    mouseDragging = true;
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  }
+});
+window.addEventListener("mouseup", () => { mouseDragging = false; });
+canvasEl.addEventListener("contextmenu", e => e.preventDefault());
+// click the canvas to lock the mouse (classic Roblox behaviour)
+canvasEl.addEventListener("click", () => {
+  if (state === STATE.PLAY && !pointerLocked && lockSupported) tryPointerLock();
+});
+canvasEl.addEventListener("wheel", e => {
+  if (state !== STATE.PLAY) return;
+  cam.dist = clamp(cam.dist + Math.sign(e.deltaY) * 1.2, 8, 22);
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+  if (!keys[k]) {
+    if (k === " ") { jumpQueued = true; }
+    if (k === "shift") { dashQueued = true; }
+  }
+  keys[k] = true;
+  if (k === "p" || k === "escape") {
+    if (k === "escape" && pointerLocked) return; // browser releases the lock itself
+    togglePause();
+  }
+  if (k === "m") muted = !muted;
+  if (k === "enter" && state === STATE.START) startGame();
+  if (k === "enter" && state === STATE.OVER) startGame();
+});
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+function bindTouch(id, on, off) {
+  const el = $(id);
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); on(); });
+  el.addEventListener("pointerup", e => { e.preventDefault(); off(); });
+  el.addEventListener("pointercancel", () => off());
+  el.addEventListener("lostpointercapture", () => off());
+}
+bindTouch("tUp", () => touchState.up = true, () => touchState.up = false);
+bindTouch("tDown", () => touchState.down = true, () => touchState.down = false);
+bindTouch("tLeft", () => touchState.left = true, () => touchState.left = false);
+bindTouch("tRight", () => touchState.right = true, () => touchState.right = false);
+bindTouch("tJump", () => { jumpQueued = true; }, () => {});
+bindTouch("tDash", () => { dashQueued = true; }, () => {});
+if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
+
+// Camera-relative movement vector (Roblox-style)
+function inputVector() {
+  let ix = 0, iz = 0;
+  if (keys["a"] || keys["arrowleft"] || touchState.left) ix -= 1;
+  if (keys["d"] || keys["arrowright"] || touchState.right) ix += 1;
+  if (keys["w"] || keys["arrowup"] || touchState.up) iz -= 1;
+  if (keys["s"] || keys["arrowdown"] || touchState.down) iz += 1;
+  const m = Math.hypot(ix, iz);
+  if (m > 1) { ix /= m; iz /= m; }
+  if (m === 0) return { dx: 0, dz: 0 };
+  // forward = direction camera looks (horizontal)
+  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  const rx = -fz, rz = fx; // right vector
+  const dx = rx * ix + fx * (-iz);
+  const dz = rz * ix + fz * (-iz);
+  const mm = Math.hypot(dx, dz) || 1;
+  return { dx: dx / mm * Math.min(1, m), dz: dz / mm * Math.min(1, m) };
+}
+
+// ============================================================
+// Admin, fuse panel UI
+// ============================================================
+function unlockAdmin(silent) {
+  if (admin) { if (!silent) toast("⚡ ALREADY ADMIN ⚡", "good"); return; }
+  admin = true;
+  addShake(0.4, 0.4);
+  SFX.deliver();
+  burst(fox.x, 1.5, fox.z, 22, 0xffd166, 6, 0.9, 0.22);
+  toast("⚡ ADMIN MODE: GOD FOX UNLOCKED ⚡", "good");
+  ui.adminTag.classList.add("on");
+  updateHud(true);
+}
+function submitAdmin() {
+  const v = (ui.adminInput.value || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (!v) return;
+  if (v === ADMIN_CODE) unlockAdmin();
+  else {
+    toast("❌ INVALID ADMIN CODE", "bad");
+    SFX.bump();
+    ui.adminInput.value = "";
+  }
+}
+$("adminGo").addEventListener("click", () => { submitAdmin(); ui.adminInput.blur(); });
+ui.adminInput.addEventListener("keydown", e => {
+  e.stopPropagation();
+  if (e.key === "Enter") { submitAdmin(); ui.adminInput.blur(); }
+});
+
+// ---- Fuse panel ----
+function typeName(t) { return t === RAINBOW.id ? RAINBOW.name : TYPES[t].name; }
+function typeValue(t) { return t === RAINBOW.id ? RAINBOW.value : TYPES[t].value; }
+function typeColorHex(t) {
+  if (t === RAINBOW.id) return "#ff9bf0";
+  return "#" + TYPES[t].color.toString(16).padStart(6, "0");
+}
+function showFusePanel() {
+  ui.fusePanel.classList.add("on");
+  rebuildFuseOptions();
+}
+function hideFusePanel() {
+  ui.fusePanel.classList.remove("on");
+}
+function rebuildFuseOptions() {
+  const counts = new Map();
+  for (const t of fox.carry) counts.set(t, (counts.get(t) || 0) + 1);
+  const fill = (sel) => {
+    const prev = sel.value;
+    sel.innerHTML = "";
+    if (counts.size === 0) {
+      const o = document.createElement("option"); o.value = ""; o.textContent = "— no eggs —"; sel.appendChild(o);
+      sel.disabled = true;
+      return;
+    }
+    sel.disabled = false;
+    for (const [t, c] of counts) {
+      const o = document.createElement("option");
+      o.value = String(t);
+      o.textContent = `${typeName(t)} ×${c}`;
+      sel.appendChild(o);
+    }
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  };
+  fill(ui.fuseA); fill(ui.fuseB);
+  const canFuse = fox.carry.length >= 2 && !fuseBusy;
+  ui.fuseGo.disabled = !canFuse;
+  ui.fuseLvl.textContent = "LV " + (fuseLevel + 1);
+}
+function fusePreview(a, b) {
+  if (a === undefined || b === undefined) return "Pick two eggs to fuse.";
+  if (a === RAINBOW.id || b === RAINBOW.id) return "🌈 <b>Rainbow egg</b> — the ultimate egg!";
+  const same = a === b;
+  const hi = Math.max(a, b), lo = Math.min(a, b);
+  let out;
+  if (same) out = Math.min(4, hi + 1) + (hi === 4 ? 1 : 0);
+  else out = Math.min(4, hi) + (lo === hi ? 1 : 0);
+  out = Math.min(4, out);
+  const chance = same ? 0.92 : 0.9;
+  return `=> <b>${TYPES[out].name}</b> egg (${Math.round(chance * 100)}% chance) · worth <b>${TYPES[out].value}</b>`;
+}
+function updateFusePreview() {
+  const a = Number(ui.fuseA.value), b = Number(ui.fuseB.value);
+  if (ui.fuseA.value === "" || ui.fuseB.value === "") { ui.fuseOut.textContent = "Bring eggs to the machine to fuse them."; return; }
+  ui.fuseOut.innerHTML = fusePreview(a, b);
+}
+ui.fuseA.addEventListener("change", updateFusePreview);
+ui.fuseB.addEventListener("change", updateFusePreview);
+ui.fuseGo.addEventListener("click", () => {
+  if (fuseBusy || state !== STATE.PLAY) return;
+  const a = Number(ui.fuseA.value), b = Number(ui.fuseB.value);
+  if (fox.carry.length < 2 || Number.isNaN(a) || Number.isNaN(b)) return;
+  fuseEggs(a, b);
+});
+
+function fuseEggs(a, b) {
+  const ia = fox.carry.indexOf(a);
+  if (ia < 0) return;
+  fox.carry.splice(ia, 1);
+  const ib = fox.carry.indexOf(b);
+  if (ib < 0) return;
+  fox.carry.splice(ib, 1);
+
+  fuseBusy = 0.75;
+  addShake(0.35, 0.35);
+  SFX.fuse();
+  burst(FUSE.x, 5.2, FUSE.z, 26, 0xffd166, 7, 0.9, 0.24);
+  burst(FUSE.x, 5.2, FUSE.z, 12, 0x9fe8ff, 5, 0.8, 0.2);
+  floatText("⚡ FUSING... ⚡", FUSE.x, 8.4, FUSE.z, "#9fe8ff", 0.9);
+
+  setTimeout(() => {
+    if (state !== STATE.PLAY) { fuseBusy = 0; return; }
+    let out;
+    if (a === RAINBOW.id || b === RAINBOW.id) {
+      out = RAINBOW.id;
+    } else if (a === b) {
+      const hi = Math.min(4, a);
+      out = (hi === 4 || Math.random() < 0.1) ? RAINBOW.id : Math.min(4, hi + 1);
+    } else {
+      const hi = Math.max(a, b);
+      out = Math.random() < 0.12 ? RAINBOW.id : hi;
+    }
+    if (fox.carry.length < MAX_CARRY) fox.carry.push(out);
+    else { eggsBanked++; }
+
+    if (out === RAINBOW.id) {
+      toast("🌈 RAINBOW EGG!! 🌈", "special");
+      addShake(0.8, 0.6);
+      burst(FUSE.x, 5.6, FUSE.z, 40, 0xff9bf0, 9, 1.2, 0.26);
+      burst(FUSE.x, 5.6, FUSE.z, 20, 0xffe08a, 8, 1.1, 0.22);
+      SFX.deliver();
+    } else {
+      toast(`⚡ FUSED INTO ${TYPES[out].name.toUpperCase()} EGG! ⚡`, "good");
+      burst(FUSE.x, 5.6, FUSE.z, 16, TYPES[out].color, 6, 0.8, 0.22);
+      SFX.snatch();
+    }
+    fuseLevel++;
+    refreshCarryVisual();
+    rebuildFuseOptions();
+    updateFusePreview();
+    fuseBusy = 0;
+    const g = nearestGuard();
+    if (g && !admin) { g.check = 0.6; g.alert = 1; g.lastSeen.x = FUSE.x; g.lastSeen.z = FUSE.z; g.mode = "chase"; SFX.guardAlert(); }
+  }, 750);
+}
+
+// ============================================================
+// Player actions
+// ============================================================
+function tryDash() {
+  if (state !== STATE.PLAY || dashCd > 0 || dashT > 0) return;
+  const { dx, dz } = inputVector();
+  let vx = dx, vz = dz;
+  if (!vx && !vz) { vx = Math.sin(fox.face); vz = Math.cos(fox.face); }
+  const m = Math.hypot(vx, vz) || 1;
+  dashDir = { x: vx / m, z: vz / m };
+  dashT = DASH_TIME;
+  dashCd = DASH_COOLDOWN;
+  invuln = Math.max(invuln, DASH_TIME + 0.06);
+  SFX.dash();
+  addShake(0.18, 0.18);
+  burst(fox.x, 1.0, fox.z, 8, 0x9fe8ff, 4, 0.4, 0.16);
+}
+function tryJump() {
+  if (fox.onGround || fox.coyote > 0) {
+    fox.vy = JUMP_V; fox.onGround = false; fox.coyote = 0; fox.jumps = 1;
+    SFX.jump();
+    return true;
+  }
+  if (fox.jumps === 1) {
+    fox.vy = JUMP_V * 0.95; fox.jumps = 2;
+    SFX.jump();
+    return true;
+  }
+  return false;
+}
+
+// ============================================================
+// Game flow
+// ============================================================
+function startGame() {
+  ensureAudio();
+  resetWorld();
+  state = STATE.PLAY;
+  ui.start.classList.remove("show");
+  ui.over.classList.remove("show");
+  ui.pause.classList.remove("show");
+  ui.adminInput.blur();
+  ui.adminTag.classList.toggle("on", admin);
+  SFX.click();
+  updateHud(true);
+  setTimeout(() => { if (state === STATE.PLAY && !pointerLocked) tryPointerLock(); }, 150);
+}
+function togglePause() {
+  if (state === STATE.PLAY) {
+    state = STATE.PAUSE; ui.pause.classList.add("show");
+    if (pointerLocked) { try { document.exitPointerLock(); } catch (e) {} }
+  } else if (state === STATE.PAUSE) {
+    state = STATE.PLAY; ui.pause.classList.remove("show");
+  }
+}
+function endGame() {
+  if (state === STATE.OVER) return;
+  state = STATE.OVER;
+  if (pointerLocked) { try { document.exitPointerLock(); } catch (e) {} }
+  SFX.gameover();
+  const isBest = score > best;
+  if (isBest) { best = score; localStorage.setItem("steal-egg-best", String(best)); }
+  ui.finalScore.textContent = score.toLocaleString();
+  ui.finalEggs.textContent = harvested;
+  ui.finalBestLine.innerHTML = isBest ? "" : `All-time best: <b>${best.toLocaleString()}</b>`;
+  ui.newBest.classList.toggle("hidden", !isBest);
+  ui.best.textContent = best.toLocaleString();
+  hideFusePanel();
+  setTimeout(() => { if (state === STATE.OVER) ui.over.classList.add("show"); }, 650);
+}
+$("startBtn").addEventListener("click", startGame);
+$("retryBtn").addEventListener("click", startGame);
+$("resumeBtn").addEventListener("click", togglePause);
+
+// ============================================================
+// Update
+// ============================================================
+function update(dt) {
+  worldTime += dt;
+  // ambient animations always run
+  if (tmStripe) tmStripe.offset.y -= dt * 0.9;
+  if (fuseCore) { fuseCore.rotation.y += dt * 1.4; fuseCore.position.y = 6.3 + Math.sin(worldTime * 2.2) * 0.18; }
+  if (fuseLight) fuseLight.intensity = 2.0 + Math.sin(worldTime * 5) * 0.6;
+  if (fusePad) { fusePad.material.opacity = 0.4 + Math.sin(worldTime * 3) * 0.18; fusePad.rotation.z = worldTime * 0.4; }
+  if (tmGlow) tmGlow.material.opacity = 0.3 + Math.sin(worldTime * 2.6) * 0.12;
+  if (fuseBeam) fuseBeam.scale.y = 1 + Math.sin(worldTime * 3.1) * 0.08;
+
+  for (const p of particles) {
+    p.life -= dt; p.vy += p.grav * dt;
+    p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+    p.mesh.rotation.x += p.spin * dt; p.mesh.rotation.y += p.spin * dt;
+    const s = clamp(p.life / p.max, 0, 1);
+    p.mesh.scale.setScalar(0.4 + s * 0.8);
+    p.mesh.material.transparent = true; p.mesh.material.opacity = s;
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    if (particles[i].life <= 0) { partGroup.remove(particles[i].mesh); particles.splice(i, 1); }
+  }
+  for (const f of floats) {
+    f.life -= dt; f.sprite.position.y += f.vy * dt;
+    const s = clamp(f.life / f.max, 0, 1);
+    f.sprite.material.opacity = Math.min(1, s * 1.6);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    if (floats[i].life <= 0) { scene.remove(floats[i].sprite); floats.splice(i, 1); }
+  }
+  if (shakeT > 0) { shakeT -= dt; if (shakeT <= 0) shakeMag = 0; }
+  if (flashT > 0) flashT -= dt * 3;
+
+  if (state !== STATE.PLAY) return;
+
+  runTime += dt;
+  invuln = Math.max(0, invuln - dt);
+  dashCd = Math.max(0, dashCd - dt);
+  if (dashT > 0) dashT = Math.max(0, dashT - dt);
+  if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 1; }
+  dangerPulse = Math.max(0, dangerPulse - dt * 2);
+  if (fuseBusy > 0) fuseBusy = Math.max(0, fuseBusy - dt);
+
+  // ---- Fox movement (camera-relative, Roblox style) ----
+  const { dx, dz } = inputVector();
+  const onTread = Math.abs(fox.x - TREAD.x) < TREAD.w / 2 + 0.35 && Math.abs(fox.z - TREAD.z) < TREAD.l / 2 + 0.35;
+  let speed = fox.carry.length > 0 ? FOX_CARRY_SPEED : FOX_SPEED;
+  speed -= Math.min(2.2, fox.carry.length * 0.16);
+  if (admin && onTread) speed *= 1.35;
+
+  let mvx = 0, mvz = 0;
+  if (dashT > 0) { mvx = dashDir.x * DASH_SPEED; mvz = dashDir.z * DASH_SPEED; }
+  else if (dx || dz) { mvx = dx * speed; mvz = dz * speed; }
+
+  const accel = 1 - Math.pow(0.0008, dt);
+  fox.vx = lerp(fox.vx, mvx, accel);
+  fox.vz = lerp(fox.vz, mvz, accel);
+  fox.x += fox.vx * dt; fox.z += fox.vz * dt;
+
+  const spd = Math.hypot(fox.vx, fox.vz);
+  fox.walking = spd > 0.6;
+  if (dx || dz) fox.face = Math.atan2(dx, dz);
+
+  collideXZ(fox, fox.r);
+
+  // gravity / jump
+  if (jumpQueued) { jumpQueued = false; tryJump(); }
+  if (dashQueued) { dashQueued = false; tryDash(); }
+  fox.vy += GRAVITY * dt;
+  fox.y += fox.vy * dt;
+  if (fox.y <= 0) { fox.y = 0; fox.vy = 0; if (!fox.onGround) { fox.jumps = 0; } fox.onGround = true; fox.coyote = 0.1; }
+  else { fox.onGround = false; fox.coyote = Math.max(0, fox.coyote - dt); }
+
+  // ---- Treadmill ----
+  if (onTread && spd > 1.0) {
+    stepDist += spd * dt;
+    const STEP_LEN = 2.6;
+    while (stepDist >= STEP_LEN) {
+      stepDist -= STEP_LEN;
+      qp += QP_PER_STEP;
+      floatText("+1,000,000 QP", fox.x + rand(-0.5, 0.5), 3.4, fox.z + rand(-0.5, 0.5), "#ffe08a", 0.8);
+      if (Math.random() < 0.5) burst(fox.x, 1.0, fox.z, 5, 0xffd166, 3.5, 0.5, 0.14);
+      SFX.snatch();
+      updateHud(true);
+    }
+  }
+
+  // ---- Fox animation ----
+  const ud = foxObj.userData;
+  foxObj.position.set(fox.x, fox.y, fox.z);
+  foxObj.rotation.y = lerp(foxObj.rotation.y, fox.face, 1 - Math.pow(0.00005, dt));
+  if (fox.walking && fox.onGround) {
+    fox.walk += dt * (4 + spd * 1.15);
+    const sw = Math.sin(fox.walk * 2.2);
+    ud.legL.rotation.x = sw * 0.75; ud.legR.rotation.x = -sw * 0.75;
+    ud.armL.rotation.x = -sw * 0.7; ud.armR.rotation.x = sw * 0.7;
+    foxObj.position.y = fox.y - Math.abs(Math.sin(fox.walk * 2.2)) * 0.06;
+  } else {
+    ud.legL.rotation.x = lerp(ud.legL.rotation.x, 0, 0.3); ud.legR.rotation.x = lerp(ud.legR.rotation.x, 0, 0.3);
+    ud.armL.rotation.x = lerp(ud.armL.rotation.x, 0, 0.3); ud.armR.rotation.x = lerp(ud.armR.rotation.x, 0, 0.3);
+  }
+  if (!fox.onGround) { ud.legL.rotation.x = -0.5; ud.legR.rotation.x = 0.4; ud.armL.rotation.x = -1.6; ud.armR.rotation.x = -1.6; }
+  ud.tail.rotation.y = Math.sin(worldTime * (fox.walking ? 12 : 4)) * 0.45;
+  ud.tail.rotation.x = -0.1 + Math.sin(worldTime * 2.4) * 0.08;
+  const carrying = fox.carry.length > 0;
+  ud.mask.visible = carrying; ud.maskEyes.forEach(e => e.visible = carrying);
+  if (invuln > 0 && Math.floor(worldTime * 18) % 2 === 0) foxObj.visible = false; else foxObj.visible = true;
+
+  // ---- Eggs ----
+  for (const e of eggs) {
+    if (e.state === "spawning") {
+      e.t += dt;
+      if (e.t >= 0) {
+        e.state = "idle";
+        burst(e.x, e.y + 0.4, e.z, 5, TYPES[e.type].color, 2.5, 0.45, 0.1);
+      } else {
+        e.mesh.visible = false;
+      }
+    }
+    if (e.state === "idle") {
+      e.mesh.visible = true;
+      e.bob += dt * 3;
+      e.mesh.position.set(e.x, e.y + 0.35 + Math.sin(e.bob) * 0.07, e.z);
+      e.mesh.rotation.y += dt * (e.type >= 3 ? 2.2 : 0.6);
+      if (e.sparkle) { e.sparkle.material.opacity = 0.5 + Math.sin(e.bob * 2.4) * 0.4; e.sparkle.scale.setScalar(0.45 + Math.sin(e.bob * 3) * 0.15); }
+    }
+  }
+
+  // ---- Pick up eggs ----
+  if (dashT <= 0 && fox.carry.length < MAX_CARRY) {
+    for (const e of eggs) {
+      if (e.state !== "idle") continue;
+      if (d2(fox.x, fox.z, e.x, e.z) < fox.r + 1.15) {
+        e.state = "carried";
+        e.mesh.visible = false;
+        if (e.sparkle) e.sparkle.visible = false;
+        fox.carry.push(e.type);
+        refreshCarryVisual();
+        SFX.snatch();
+        addShake(0.12, 0.12);
+        burst(e.x, e.y + 0.5, e.z, 7, TYPES[e.type].color, 3, 0.35, 0.11);
+        floatText("+" + typeName(e.type) + " EGG", e.x, e.y + 1.5, e.z, typeColorHex(e.type), 0.72);
+        removeEgg(e);
+        const g = nearestGuard();
+        if (g && !admin) { g.check = 0.6; g.alert = 1; SFX.guardAlert(); }
+        setTimeout(() => { if (state === STATE.PLAY && eggs.length < SPAWN_EGGS + 2) spawnEgg(-1, 0.2); }, 900);
+        if (fox.carry.length >= MAX_CARRY) { toast("CLAWS FULL! RUN HOME!", "good"); break; }
+      }
+    }
+  }
+
+  // ---- Deliver to nest ----
+  if (fox.carry.length > 0 && d2(fox.x, fox.z, NEST.x, NEST.z) < NEST.r + 0.9) {
+    let pts = 0;
+    const names = [];
+    for (const t of fox.carry) { pts += typeValue(t); names.push(t); }
+    pts = Math.round(pts * combo);
+    harvested += fox.carry.length;
+    score += pts;
+    combo = Math.min(5, combo + 1);
+    comboTimer = 5;
+    fox.carry = [];
+    refreshCarryVisual();
+    SFX.deliver();
+    addShake(0.3, 0.3);
+    floatText(`+${pts}`, NEST.x, 3.2, NEST.z, "#ffe08a", 1.15);
+    if (combo > 1) floatText(`COMBO x${combo}`, NEST.x, 4.3, NEST.z, "#9fe8ff", 0.8);
+    toast("DELIVERED! +" + pts, "good");
+    burst(NEST.x, 1.4, NEST.z, 20, 0xffd166, 5, 0.8, 0.2);
+    burst(NEST.x, 1.4, NEST.z, 10, 0x9fe8ff, 4, 0.9, 0.16);
+    if (admin) { eggsBanked += names.length; }
+    while (eggs.length < SPAWN_EGGS) spawnEgg(-1, rand(0.1, 0.8));
+    refreshGuardSpeed();
+    updateHud(true);
+  }
+
+  // ---- Fuse machine proximity ----
+  const nearFuse = d2(fox.x, fox.z, FUSE.x, FUSE.z) < FUSE.r + 0.8 && fox.onGround;
+  if (nearFuse) {
+    if (!ui.fusePanel.classList.contains("on")) { showFusePanel(); updateFusePreview(); }
+    else if (fuseBusy <= 0 && ui.fuseA.options.length !== new Set(fox.carry).size) { rebuildFuseOptions(); updateFusePreview(); }
+  } else if (ui.fusePanel.classList.contains("on")) {
+    hideFusePanel();
+  }
+
+  // ---- Guards ----
+  let nearest = 1e9;
+  for (const g of guards) {
+    g.bob += dt * 7;
+    g.stun = Math.max(0, g.stun - dt);
+    if (g.check > 0) g.check -= dt;
+
+    const dFox = d2(g.x, g.z, fox.x, fox.z);
+    nearest = Math.min(nearest, dFox);
+
+    const sight = fox.carry.length > 0 ? 9.5 : 7.5;
+    let sees = false;
+    if (g.stun <= 0 && !admin) {
+      if (dFox < sight && losClear(g.x, g.z, fox.x, fox.z)) sees = true;
+      const hear = fox.carry.length > 0 ? 6.5 : 3.4;
+      if (dFox < hear) sees = true;
+    }
+    if (sees) {
+      g.alert = Math.min(1, g.alert + dt * 5);
+      g.suspicion = 0;
+      g.lastSeen.x = fox.x; g.lastSeen.z = fox.z;
+      g.mode = "chase";
+    } else {
+      g.alert = Math.max(0, g.alert - dt * 0.6);
+      if (g.mode === "chase") {
+        g.suspicion += dt;
+        if (g.suspicion > 0.85) { g.mode = "patrol"; g.wait = 0; g.suspicion = 0; }
+        else g.mode = "search";
+      } else if (g.mode === "search") {
+        g.suspicion += dt;
+        if (d2(g.x, g.z, g.lastSeen.x, g.lastSeen.z) < 1.4) {
+          g.suspicion += dt * 2;
+          if (g.suspicion > 1.4) { g.mode = "patrol"; g.wait = 0.4; g.suspicion = 0; }
+        } else if (g.suspicion > 2.6) { g.mode = "patrol"; g.wait = 0; g.suspicion = 0; }
+      }
+    }
+
+    let tx, tz, sp;
+    if (g.stun > 0) { tx = g.x; tz = g.z; sp = 0; }
+    else if (g.mode === "chase") {
+      tx = g.lastSeen.x; tz = g.lastSeen.z;
+      sp = g.speed * (fox.carry.length > 0 ? 1.06 : 0.92) * (g.check > 0 ? 1.25 : 1);
+    } else if (g.mode === "search") {
+      tx = g.lastSeen.x; tz = g.lastSeen.z; sp = g.speed * 0.7;
+    } else {
+      if (g.wait > 0) { g.wait -= dt; tx = g.x; tz = g.z; sp = 0; }
+      else {
+        const reach = d2(g.x, g.z, g.tx, g.tz) < 0.9;
+        if (reach) {
+          g.tx = clamp(g.x + rand(-5, 5), PEN.minX + 1.8, PEN.maxX - 1.8);
+          g.tz = clamp(g.z + rand(-5, 5), PEN.minZ + 1.8, PEN.maxZ - 1.8);
+          g.wait = rand(0.15, 0.7);
+        }
+        tx = g.tx; tz = g.tz; sp = g.speed * 0.42;
+      }
+    }
+
+    let dirx = tx - g.x, dirz = tz - g.z;
+    const dm = Math.hypot(dirx, dirz);
+    const inPen = pointInPen(g.x, g.z);
+    const targetInPen = pointInPen(tx, tz);
+    if (dm > 0.05) { dirx /= dm; dirz /= dm; }
+    if (g.mode !== "patrol" && g.stun <= 0) {
+      const doorX = PEN.minX;
+      const nearDoorZ = Math.abs(g.z) < (DOOR.z1 - DOOR.z0) / 2 - 0.5;
+      if (!inPen && targetInPen && (Math.abs(g.z) > (DOOR.z1 - DOOR.z0) / 2 - 0.5 || g.x < doorX - 0.5)) {
+        const ddx = (doorX - 1.1) - g.x, ddz = 0 - g.z;
+        const m2 = Math.hypot(ddx, ddz) || 1;
+        dirx = ddx / m2; dirz = ddz / m2;
+      } else if (inPen && !targetInPen) {
+        if (!nearDoorZ || g.x > doorX + 0.3) {
+          const ddx = (doorX + 0.3) - g.x, ddz = 0 - g.z;
+          const m2 = Math.hypot(ddx, ddz) || 1;
+          dirx = ddx / m2; dirz = ddz / m2;
+        }
+      }
+    }
+    const k = 1 - Math.pow(0.0008, dt);
+    g.vx = lerp(g.vx, dirx * sp, k); g.vz = lerp(g.vz, dirz * sp, k);
+    g.x += g.vx * dt; g.z += g.vz * dt;
+    collideXZ(g, g.r);
+    if (g.mode === "patrol") {
+      g.x = clamp(g.x, PEN.minX + 1.4, PEN.maxX - 1.4);
+      g.z = clamp(g.z, PEN.minZ + 1.4, PEN.maxZ - 1.4);
+    }
+    const gs = Math.hypot(g.vx, g.vz);
+    if (gs > 0.4) { g.face = Math.atan2(g.vx, g.vz); g.walk += dt * (4 + gs * 2.2); }
+
+    const gm = g.mesh;
+    gm.position.set(g.x, 0, g.z);
+    gm.rotation.y = lerp(gm.rotation.y, g.face, 1 - Math.pow(0.00005, dt));
+    const gd = gm.userData;
+    const chasing = g.mode === "chase", searching = g.mode === "search";
+    gm.position.y = Math.abs(Math.sin(g.walk)) * (gs > 0.4 ? 0.1 : 0) + Math.sin(g.bob) * 0.03;
+    gd.head.rotation.z = Math.sin(g.bob * 0.9) * 0.06;
+    gm.scale.y = 1 + Math.sin(g.bob) * 0.025;
+    gd.browL.visible = chasing; gd.browR.visible = chasing;
+    gd.alert.visible = chasing && g.stun <= 0;
+    gd.qMark.visible = searching && g.stun <= 0;
+    gd.cone.visible = state === STATE.PLAY && g.stun <= 0 && !admin;
+    if (gd.cone.visible) {
+      gd.cone.scale.set(sight, 1, sight);
+      gd.cone.material.color.setHex(chasing ? 0xff5a5a : searching ? 0xffbe5a : 0xffffff);
+      gd.cone.material.opacity = chasing ? 0.24 : searching ? 0.18 : 0.13;
+    }
+
+    if (!admin && invuln <= 0 && dashT <= 0 && dFox < g.r + fox.r + 0.2) {
+      catchFox(g);
+    }
+  }
+  if (nearest < 4.5) dangerPulse = 1;
+
+  if (eggs.length < SPAWN_EGGS - 1) spawnEgg(-1, 0.4);
+
+  updateHud();
+}
+
+function nearestGuard() {
+  let best = null, bd = 1e9;
+  for (const g of guards) { const d = d2(g.x, g.z, fox.x, fox.z); if (d < bd) { bd = d; best = g; } }
+  return best;
+}
+
+function catchFox(g) {
+  if (admin) return;
+  const lost = fox.carry.length;
+  fox.carry = [];
+  refreshCarryVisual();
+  combo = 1; comboTimer = 0;
+  lives--;
+  invuln = 2.0;
+  flashT = 1;
+  addShake(0.7, 0.5);
+  SFX.hurt();
+  toast(lost > 0 ? `CAUGHT! -1 LIFE, ${lost} EGG${lost > 1 ? "S" : ""} LOST` : "CAUGHT! -1 LIFE", "bad");
+  floatText("-1 ♥", fox.x, 3.2, fox.z, "#ff8f8f", 0.9);
+  burst(fox.x, 1.4, fox.z, 18, 0xff8f8f, 6, 0.7, 0.2);
+  const a = Math.atan2(fox.x - g.x, fox.z - g.z);
+  fox.vx = Math.sin(a) * 14; fox.vz = Math.cos(a) * 14;
+  fox.x += Math.sin(a) * 1.4; fox.z += Math.cos(a) * 1.4;
+  collideXZ(fox, fox.r);
+  for (const gg of guards) { gg.stun = 0.55; gg.mode = "patrol"; gg.vx = gg.vz = 0; gg.alert = 0; gg.suspicion = 0; gg.wait = 0.4; }
+  g.mode = "patrol"; g.wait = 1.0;
+  while (eggs.length < SPAWN_EGGS) spawnEgg(-1, rand(0.1, 0.6));
+  if (lives <= 0) endGame();
+}
+
+// ============================================================
+// HUD
+// ============================================================
+let hudCache = "";
+function updateHud(force) {
+  const dashReady = dashCd <= 0;
+  const carried = fox.carry.length;
+  const key = `${harvested}|${score}|${best}|${lives}|${dashReady}|${carried}|${admin}|${qp}|${eggsBanked}|${dangerPulse > 0.5}`;
+  if (!force && key === hudCache) return;
+  hudCache = key;
+  ui.eggs.textContent = harvested + (admin ? ` · ⚡${qp.toLocaleString()} QP · 🐾${eggsBanked}` : "");
+  ui.score.textContent = score.toLocaleString();
+  ui.best.textContent = best.toLocaleString();
+  ui.lives.textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(Math.max(0, 3 - lives));
+  ui.dashChip.classList.toggle("ready", dashReady);
+  ui.dashTxt.textContent = dashReady ? "READY" : `${Math.max(0, dashCd).toFixed(1)}s`;
+  ui.carry.classList.toggle("on", carried > 0);
+  if (carried > 0) {
+    const names = {};
+    for (const t of fox.carry) names[typeName(t)] = (names[typeName(t)] || 0) + 1;
+    ui.carry.textContent = `🥚 ${carried} EGG${carried > 1 ? "S" : ""} (${Object.entries(names).map(([k, v]) => k + "×" + v).join(", ")}) — RUN HOME!`;
+  }
+  const panicking = guards.some(g => g.mode === "chase" && carried > 0);
+  ui.carry.classList.toggle("panic", panicking);
+}
+
+// ============================================================
+// Camera: Roblox-style orbit around the fox
+// ============================================================
+function updateCamera(dt) {
+  if (state === STATE.START) {
+    const a = worldTime * 0.12 + 1.0;
+    const r = 32;
+    camera.position.set(Math.sin(a) * r, 12 + Math.sin(worldTime * 0.3) * 1.2, Math.cos(a) * r - 2);
+    camera.lookAt(2, 2.5, 0);
+    return;
+  }
+  // spherical offset around the fox
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const tx = fox.x, ty = 1.7 + fox.y * 0.4, tz = fox.z;
+  let px = tx + Math.sin(cam.yaw) * cam.dist * cp;
+  let py = ty + sp * cam.dist + 1.2;
+  let pz = tz + Math.cos(cam.yaw) * cam.dist * cp;
+  // keep the camera above ground and inside a sane region
+  py = Math.max(1.4, py);
+  px = clamp(px, -40, 40); pz = clamp(pz, -40, 40);
+  // smooth follow
+  const k = 1 - Math.pow(0.0001, dt);
+  camera.position.x = lerp(camera.position.x, px, k);
+  camera.position.y = lerp(camera.position.y, py, k);
+  camera.position.z = lerp(camera.position.z, pz, k);
+
+  // look slightly ahead of the fox
+  const lx = tx + Math.sin(fox.face) * 1.8;
+  const lz = tz + Math.cos(fox.face) * 1.8;
+  const sh = shakeMag * (shakeT > 0 ? 1 : 0);
+  const lookX = lx + (sh ? rand(-sh, sh) : 0);
+  const lookY = ty + 0.4 + (sh ? rand(-sh, sh) : 0);
+  const lookZ = lz;
+  camera.lookAt(lookX, lookY, lookZ);
+}
+
+// ============================================================
+// Main loop
+// ============================================================
+let lastTs = 0, acc = 0;
+const STEP = 1 / 60;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!lastTs) lastTs = ts;
+  let dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  if (dt > 0.1) dt = 0.1;
+  if (state !== STATE.PAUSE) {
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 6) { update(STEP); acc -= STEP; steps++; }
+    if (steps === 6) acc = 0;
+  } else {
+    worldTime += dt * 0.2;
+  }
+  updateCamera(dt);
+  if (admin && state === STATE.PLAY) {
+    if (!window.__aura) {
+      window.__aura = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.3, 32), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+      window.__aura.rotation.x = -Math.PI / 2;
+      scene.add(window.__aura);
+    }
+    window.__aura.visible = true;
+    window.__aura.position.set(fox.x, 0.08, fox.z);
+    window.__aura.rotation.z = worldTime * 2;
+    window.__aura.scale.setScalar(1 + Math.sin(worldTime * 5) * 0.06);
+  } else if (window.__aura) window.__aura.visible = false;
+
+  renderer.render(scene, camera);
+}
+
+// ============================================================
+// Boot
+// ============================================================
+resetWorld();
+state = STATE.START;
+updateHud(true);
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>

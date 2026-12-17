@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Steal an Egg — Roblox-style 3D</title>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #7ec8ff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: #fff; user-select: none; touch-action: none;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+  .topbar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    background: rgba(10, 18, 28, .78);
+    border: 2px solid rgba(255,255,255,.22);
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-weight: 800; font-size: 14px;
+    display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: 0 4px 0 rgba(0,0,0,.35);
+    white-space: nowrap;
+  }
+  .chip .lab { opacity: .6; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+  .chip.gold { color: #ffd45e; border-color: rgba(255,212,94,.6); }
+  .chip.cyan { color: #8ee7ff; border-color: rgba(142,231,255,.5); }
+  .chip.red { color: #ff9b9b; }
+  #lives { letter-spacing: 2px; }
+  #dashChip.ready { box-shadow: 0 0 14px rgba(142,231,255,.5), 0 4px 0 rgba(0,0,0,.35); }
+
+  #carryBanner {
+    position: absolute; top: 62px; left: 50%; transform: translateX(-50%) translateY(-10px) scale(.92);
+    background: linear-gradient(180deg, #ffe786, #ffb92e);
+    color: #4a2c00; border: 2px solid #a56b05; border-radius: 12px;
+    padding: 7px 18px; font-weight: 900; font-size: 15px;
+    box-shadow: 0 5px 0 #7a4e00;
+    opacity: 0; transition: all .18s cubic-bezier(.3,1.5,.5,1);
+    white-space: nowrap;
+  }
+  #carryBanner.on { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  #carryBanner.panic { background: linear-gradient(180deg, #ffb0b0, #ff6e6e); color: #540d0d; border-color: #a52a2a; animation: wob .3s infinite; }
+  @keyframes wob { 50% { transform: translateX(-50%) rotate(1deg); } }
+
+  #adminTag {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(180deg, #ffe786, #ffb92e);
+    color: #3d2600; border-radius: 10px; padding: 6px 16px;
+    font-weight: 900; font-size: 13px; box-shadow: 0 4px 0 #8a5a00;
+    display: none; white-space: nowrap;
+  }
+  #adminTag.on { display: block; animation: gp 1.5s infinite; }
+  @keyframes gp { 50% { box-shadow: 0 4px 0 #8a5a00, 0 0 20px rgba(255,212,94,.9); } }
+
+  #toast {
+    position: absolute; left: 50%; top: 30%; transform: translate(-50%,-50%) scale(.6);
+    font-weight: 900; font-size: clamp(22px, 5vmin, 52px);
+    color: #fff; text-shadow: 0 5px 0 #0b2a1d, 0 0 26px rgba(0,0,0,.6);
+    opacity: 0; transition: opacity .15s, transform .25s cubic-bezier(.2,1.8,.4,1);
+    pointer-events: none; text-align: center; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #toast.good { color: #ffe08a; }
+  #toast.bad { color: #ff8f8f; }
+  #toast.special { color: #9fe8ff; }
+
+  #lockHint {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 18, 28, .82); border: 2px solid rgba(142,231,255,.45);
+    color: #bfeeff; border-radius: 999px; padding: 6px 16px;
+    font-weight: 800; font-size: 12px; letter-spacing: .02em;
+    opacity: 0; transition: opacity .25s; white-space: nowrap;
+  }
+  #lockHint.on { opacity: 1; }
+
+  #adminBar {
+    position: absolute; left: 12px; top: 56px; display: flex; gap: 6px; pointer-events: auto;
+  }
+  #adminInput {
+    width: 190px; background: rgba(10,18,28,.82);
+    border: 2px solid rgba(255,212,94,.5); border-radius: 10px;
+    color: #fff; font: 700 13px "Trebuchet MS", sans-serif; padding: 7px 10px; outline: none;
+  }
+  #adminInput:focus { border-color: #ffd45e; box-shadow: 0 0 12px rgba(255,212,94,.45); }
+  #adminInput::placeholder { color: rgba(255,255,255,.4); }
+  #adminGo {
+    cursor: pointer; border: 0; border-radius: 10px; padding: 7px 12px;
+    font: 800 13px "Trebuchet MS", sans-serif;
+    background: linear-gradient(180deg, #ffe786, #ffb92e); color: #3d2600;
+    box-shadow: 0 3px 0 #8a5a00;
+  }
+  #adminGo:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a5a00; }
+
+  /* Fuse machine panel */
+  #fusePanel {
+    position: absolute; right: 12px; top: 56px; width: 232px;
+    background: rgba(10, 18, 28, .84); border: 2px solid rgba(255,212,94,.45);
+    border-radius: 14px; padding: 12px 14px; pointer-events: auto;
+    box-shadow: 0 6px 0 rgba(0,0,0,.35); display: none;
+  }
+  #fusePanel.far { opacity: .92; }
+  #fusePanel.on { display: block; }
+  #fusePanel h3 {
+    margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; color: #ffd45e;
+    text-transform: uppercase; display: flex; justify-content: space-between; align-items: center;
+  }
+  #fusePanel h3 span { font-size: 10px; color: #8ee7ff; letter-spacing: .1em; }
+  #fusePanel .row { display: flex; gap: 8px; align-items: center; margin-top: 9px; }
+  #fusePanel .row label { font-size: 11px; opacity: .75; width: 46px; flex: none; }
+  #fusePanel select {
+    flex: 1; background: #12202e; color: #fff; border: 2px solid rgba(142,231,255,.35);
+    border-radius: 8px; padding: 6px 8px; font: 700 12px "Trebuchet MS", sans-serif; outline: none;
+  }
+  #fuseGo {
+    margin-top: 10px; width: 100%; cursor: pointer; border: 0; border-radius: 10px;
+    padding: 9px 10px; font: 900 13px "Trebuchet MS", sans-serif;
+    background: linear-gradient(180deg, #ffe786, #ffb92e); color: #3d2600;
+    box-shadow: 0 4px 0 #8a5a00;
+  }
+  #fuseGo:active { transform: translateY(2px); box-shadow: 0 2px 0 #8a5a00; }
+  #fuseGo:disabled { filter: grayscale(.6); opacity: .55; cursor: not-allowed; }
+  #fuseOut { margin-top: 9px; font-size: 12px; font-weight: 800; min-height: 16px; line-height: 1.35; color: #d9e9f5; }
+  #fuseOut b { color: #ffd45e; }
+  #fuseHint { font-size: 11px; opacity: .7; margin-top: 7px; line-height: 1.4; }
+  #fuseKeys { margin-top: 8px; display: flex; gap: 5px; flex-wrap: wrap; }
+  .fkey {
+    font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 999px;
+    background: rgba(255,255,255,.08); border: 1.5px solid rgba(255,255,255,.2); color: #cfe4f2;
+  }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 6%;
+    background: radial-gradient(ellipse at center, rgba(10,30,60,.35), rgba(4,12,28,.78));
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .overlay h1 {
+    margin: 0; font-size: clamp(36px, 8vmin, 92px); line-height: .95; letter-spacing: -.01em;
+    color: #ffd45e; text-shadow: 0 6px 0 #a36b00, 0 14px 30px rgba(0,0,0,.6); transform: rotate(-2deg);
+  }
+  .overlay h1 span { color: #fff; text-shadow: 0 6px 0 #1c7c54, 0 14px 30px rgba(0,0,0,.6); }
+  .overlay p.tag { margin: 2vmin 0 0; font-size: clamp(13px,2.2vmin,20px); opacity: .95; max-width: 36em; line-height: 1.5; }
+  .keys { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 2.6vmin; }
+  .key {
+    background: rgba(255,255,255,.09); border: 2px solid rgba(255,255,255,.22);
+    border-radius: 10px; padding: 8px 12px; font-size: clamp(11px,1.8vmin,16px);
+    font-weight: 700; line-height: 1.35; color: #e8f2ff;
+  }
+  .key b { color: #ffd45e; }
+  .btn {
+    margin-top: 3.4vmin; pointer-events: auto; cursor: pointer; border: 0; border-radius: 14px;
+    padding: 12px 38px; font-family: inherit; font-weight: 900; font-size: clamp(17px,3vmin,28px);
+    color: #3d2600; background: linear-gradient(180deg, #ffe786, #ffb92e);
+    box-shadow: 0 6px 0 #9a6500, 0 12px 24px rgba(0,0,0,.4);
+    transition: transform .07s, box-shadow .07s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #9a6500; }
+  .go-score { font-size: clamp(30px,6.4vmin,68px); font-weight: 900; color: #ffd45e; margin: 1vmin 0 0; text-shadow: 0 4px 0 #8a5a00; }
+  .go-line { font-size: clamp(13px,2.2vmin,20px); opacity: .92; margin: .5vmin 0 0; }
+  .go-line b { color: #fff; }
+  .badge {
+    display: inline-block; margin-top: 1.2vmin; background: #ffd45e; color: #4b2f00;
+    font-weight: 900; border-radius: 999px; padding: .25em .9em; font-size: clamp(12px,1.9vmin,18px);
+    transform: rotate(-2deg);
+  }
+  .hidden { display: none !important; }
+
+  /* Touch controls */
+  #touch { position: fixed; inset: 0; z-index: 15; pointer-events: none; display: none; }
+  body.touch #touch { display: block; }
+  .tbtn {
+    position: absolute; width: 66px; height: 66px; border-radius: 50%;
+    background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.4);
+    pointer-events: auto; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 900; font-size: 11px; backdrop-filter: blur(2px);
+  }
+  .tbtn svg { width: 30px; height: 30px; fill: #fff; opacity: .95; }
+  .tbtn:active { background: rgba(255,212,94,.5); }
+  #tUp { left: calc(50% - 90px); bottom: 110px; }
+  #tDown { left: calc(50% - 90px); bottom: 30px; }
+  #tLeft { left: calc(50% - 160px); bottom: 70px; }
+  #tRight { left: calc(50% - 20px); bottom: 70px; }
+  #tDash { right: 22px; bottom: 60px; width: 78px; height: 78px; background: rgba(142,231,255,.28); border-color: rgba(142,231,255,.7); }
+  #tJump { right: 110px; bottom: 130px; width: 62px; height: 62px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="hud">
+  <div class="topbar">
+    <div class="chips">
+      <div class="chip"><span class="lab">Eggs</span><span id="eggs">0</span></div>
+      <div class="chip gold"><span class="lab">Score</span><span id="score">0</span></div>
+      <div class="chip"><span class="lab">Best</span><span id="best">0</span></div>
+    </div>
+    <div class="chips">
+      <div class="chip cyan" id="dashChip"><span class="lab">Dash</span><span id="dashTxt">SPACE</span></div>
+      <div class="chip red"><span class="lab">Lives</span><span id="lives">♥♥♥</span></div>
+    </div>
+  </div>
+  <div id="carryBanner">🥚 EGG IN CLAWS — RUN HOME!</div>
+  <div id="adminTag">⚡ ADMIN MODE — GOD FOX ⚡</div>
+  <div id="adminBar">
+    <input id="adminInput" type="text" placeholder="Admin code…" autocomplete="off" spellcheck="false">
+    <button id="adminGo" type="button">GO</button>
+  </div>
+
+  <div id="fusePanel">
+    <h3>⚡ Fuse Machine <span id="fuseLvl">LV 1</span></h3>
+    <div class="row"><label>Fuse A</label><select id="fuseA"></select></div>
+    <div class="row"><label>Fuse B</label><select id="fuseB"></select></div>
+    <button id="fuseGo" type="button">FUSE!</button>
+    <div id="fuseOut">Combine two egg fuses into a stronger egg.</div>
+    <div id="fuseHint">Eggs in your claws get stronger. Fuse them at the machine, then run home before the guards notice.</div>
+    <div id="fuseKeys">
+      <span class="fkey">Normal</span><span class="fkey">Good</span><span class="fkey">Great</span><span class="fkey">Perfect</span><span class="fkey">Golden</span><span class="fkey">Rainbow</span>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="lockHint">🖱️ MOUSE LOCKED — move mouse to look around · ESC to unlock</div>
+</div>
+
+<div id="touch">
+  <div class="tbtn" id="tUp"><svg viewBox="0 0 24 24"><path d="M12 5l8 10H4z"/></svg></div>
+  <div class="tbtn" id="tDown"><svg viewBox="0 0 24 24"><path d="M12 19L4 9h16z"/></svg></div>
+  <div class="tbtn" id="tLeft"><svg viewBox="0 0 24 24"><path d="M5 12l10-8v16z"/></svg></div>
+  <div class="tbtn" id="tRight"><svg viewBox="0 0 24 24"><path d="M19 12L9 20V4z"/></svg></div>
+  <div class="tbtn" id="tJump">JUMP</div>
+  <div class="tbtn" id="tDash">DASH</div>
+</div>
+
+<div class="overlay show" id="startScreen">
+  <h1>STEAL AN <span>EGG</span></h1>
+  <p class="tag">A Roblox-style 3D egg heist. Sneak into the blocky henhouse, grab eggs, and sprint back to your nest. Find the <b>Fuse Machine</b> to fuse eggs into stronger ones — rare eggs are worth way more. Enter the admin code for god mode, the super treadmill, and the unlimited pet pen.</p>
+  <div class="keys">
+    <div class="key"><b>WASD</b> / <b>Arrows</b><br>Move</div>
+    <div class="key"><b>Mouse</b><br>Look around (click to lock)</div>
+    <div class="key"><b>Space</b><br>Jump (double-jump)</div>
+    <div class="key"><b>Shift</b><br>Dash</div>
+    <div class="key"><b>Scroll</b><br>Zoom</div>
+  </div>
+  <button class="btn" id="startBtn">PLAY</button>
+</div>
+
+<div class="overlay" id="overScreen">
+  <h1 style="font-size:clamp(30px,7vmin,76px)">CAUGHT!</h1>
+  <div class="go-score" id="finalScore">0</div>
+  <p class="go-line">You swiped <b id="finalEggs">0</b> eggs this run</p>
+  <p class="go-line" id="finalBestLine"></p>
+  <div class="badge hidden" id="newBestBadge">NEW BEST!</div>
+  <button class="btn" id="retryBtn">PLAY AGAIN</button>
+</div>
+
+<div class="overlay" id="pauseScreen">
+  <h1 style="font-size:clamp(30px,7vmin,76px)">PAUSED</h1>
+  <p class="tag">Take a breather. The chickens are waiting.</p>
+  <button class="btn" id="resumeBtn" style="background:linear-gradient(180deg,#d8f5e6,#8fd9b6);box-shadow:0 6px 0 #2c7a55,0 12px 24px rgba(0,0,0,.4);color:#0d3b27">RESUME</button>
+</div>
+
+<script type="module">
+import * as THREE from "three";
